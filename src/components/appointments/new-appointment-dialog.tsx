@@ -27,9 +27,11 @@ interface Props {
   staff: Staff[];
   branchId: string;
   onCreated: () => void;
+  prefillStaffId?: string;
+  prefillTime?: string;
 }
 
-export function NewAppointmentDialog({ open, onOpenChange, date, staff, branchId, onCreated }: Props) {
+export function NewAppointmentDialog({ open, onOpenChange, date, staff, branchId, onCreated, prefillStaffId, prefillTime }: Props) {
   const [services, setServices] = useState<Service[]>([]);
   const [clientSearch, setClientSearch] = useState("");
   const [clientResults, setClientResults] = useState<{ id: string; name: string; phone: string }[]>([]);
@@ -43,12 +45,15 @@ export function NewAppointmentDialog({ open, onOpenChange, date, staff, branchId
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (open) {
-      fetch("/api/services")
-        .then((r) => r.json())
-        .then(setServices);
-    }
-  }, [open]);
+    if (!open) return;
+    fetch("/api/services")
+      .then((r) => r.json())
+      .then((data: Service[]) => {
+        setServices(data);
+        if (prefillStaffId) setSelectedStaff(prefillStaffId);
+        if (prefillTime) setStartTime(prefillTime);
+      });
+  }, [open, prefillStaffId, prefillTime]);
 
   useEffect(() => {
     const promise = clientSearch.length >= 2

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { format, addDays, subDays } from "date-fns";
+import { format, addDays, subDays, isToday } from "date-fns";
 import {
   ChevronLeft,
   ChevronRight,
@@ -17,11 +17,23 @@ import { Button } from "@/components/ui/button";
 import { NewAppointmentDialog } from "@/components/appointments/new-appointment-dialog";
 import type { Appointment, Staff, Branch, DayStats } from "@/lib/types";
 
-const TIME_SLOTS = Array.from({ length: 24 }, (_, i) => {
-  const hour = Math.floor(i / 2) + 9;
+const SLOT_H = 56;
+const START_HOUR = 9;
+const SLOT_COUNT = 24;
+
+const TIME_SLOTS = Array.from({ length: SLOT_COUNT }, (_, i) => {
+  const hour = Math.floor(i / 2) + START_HOUR;
   const min = i % 2 === 0 ? "00" : "30";
   return `${String(hour).padStart(2, "0")}:${min}`;
 });
+
+const STATUS_COLORS: Record<string, { bg: string; border: string }> = {
+  completed: { bg: "bg-green-50", border: "border-l-green-500" },
+  in_progress: { bg: "bg-blue-50", border: "border-l-blue-500" },
+  upcoming: { bg: "bg-amber-50", border: "border-l-amber-400" },
+  no_show: { bg: "bg-red-50", border: "border-l-red-400" },
+  cancelled: { bg: "bg-gray-50", border: "border-l-gray-400" },
+};
 
 export default function AppointmentsPage() {
   const [date, setDate] = useState<Date>(() => new Date());
@@ -33,8 +45,15 @@ export default function AppointmentsPage() {
   const [viewMode, setViewMode] = useState<"Day" | "Week" | "Staff" | "Room">("Day");
   const [showNewAppt, setShowNewAppt] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [prefillStaffId, setPrefillStaffId] = useState<string | undefined>();
+  const [prefillTime, setPrefillTime] = useState<string | undefined>();
+  const [nowMinutes, setNowMinutes] = useState(() => {
+    const n = new Date();
+    return n.getHours() * 60 + n.getMinutes();
+  });
 
   const dateStr = format(date, "yyyy-MM-dd");
+  const showNowLine = isToday(date);
 
   useEffect(() => {
     fetch("/api/branches")
@@ -57,14 +76,25 @@ export default function AppointmentsPage() {
     });
   }, [dateStr, selectedBranch, refreshKey]);
 
+  useEffect(() => {
+    if (!showNowLine) return;
+    const id = setInterval(() => {
+      const n = new Date();
+      setNowMinutes(n.getHours() * 60 + n.getMinutes());
+    }, 60_000);
+    return () => clearInterval(id);
+  }, [showNowLine]);
+
   const getStaffAppointments = (staffId: string) =>
     appointments.filter((a) => a.staff_id === staffId);
 
   const getSlotPosition = (time: string) => {
     const [h, m] = time.split(":").map(Number);
-    const totalMin = (h - 9) * 60 + m;
-    return (totalMin / 30) * 56;
+    const totalMin = (h - START_HOUR) * 60 + m;
+    return (totalMin / 30) * SLOT_H;
   };
+
+  const nowLineTop = ((nowMinutes - START_HOUR * 60) / 30) * SLOT_H;
 
   const updateStatus = async (id: string, status: string) => {
     await fetch(`/api/appointments/${id}`, {
@@ -75,20 +105,28 @@ export default function AppointmentsPage() {
     setRefreshKey((k) => k + 1);
   };
 
+  const handleSlotClick = (staffId: string, time: string) => {
+    setPrefillStaffId(staffId);
+    setPrefillTime(time);
+    setShowNewAppt(true);
+  };
+
   const getStatusIcon = (status: string) => {
     switch (status) {
       case "completed":
-        return <CheckCircle2 className="h-4 w-4 text-green-600" />;
+        return <CheckCircle2 className="h-3.5 w-3.5 text-green-600" />;
       case "in_progress":
-        return <Play className="h-3.5 w-3.5 text-blue-600 fill-blue-600" />;
+        return <Play className="h-3 w-3 text-blue-600 fill-blue-600" />;
       case "upcoming":
-        return <ChevronRight className="h-4 w-4 text-amber-600" />;
+        return <Clock className="h-3.5 w-3.5 text-amber-600" />;
       case "no_show":
-        return <XCircle className="h-4 w-4 text-red-600" />;
+        return <XCircle className="h-3.5 w-3.5 text-red-500" />;
       default:
         return null;
     }
   };
+
+  const staffCount = staff.length || 1;
 
   return (
     <div>
@@ -96,7 +134,11 @@ export default function AppointmentsPage() {
       <div className="mb-6 flex items-center justify-between">
         <h1 className="text-2xl font-bold">Appointments</h1>
         <Button
-          onClick={() => setShowNewAppt(true)}
+          onClick={() => {
+            setPrefillStaffId(undefined);
+            setPrefillTime(undefined);
+            setShowNewAppt(true);
+          }}
           className="bg-gold-500 text-ink hover:bg-gold-500/90"
         >
           <Plus className="mr-2 h-4 w-4" />
@@ -121,15 +163,18 @@ export default function AppointmentsPage() {
             <button
               onClick={() => setDate(subDays(date, 1))}
               className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-accent transition-colors"
+              aria-label="Previous day"
             >
               <ChevronLeft className="h-5 w-5" />
             </button>
             <span className="text-lg font-semibold">
-              {`Today, ${format(date, "EEE d MMM yyyy")}`}
+              {isToday(date) ? "Today" : format(date, "EEE")},{" "}
+              {format(date, "d MMM yyyy")}
             </span>
             <button
               onClick={() => setDate(addDays(date, 1))}
               className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-accent transition-colors"
+              aria-label="Next day"
             >
               <ChevronRight className="h-5 w-5" />
             </button>
@@ -163,92 +208,132 @@ export default function AppointmentsPage() {
         <StatCard icon={<XCircle className="h-5 w-5 text-red-600" />} label="No Show" value={stats.no_show} />
       </div>
 
-      {/* Day View Grid */}
+      {/* Day View Grid — CSS Grid */}
       <div className="rounded-xl border border-border bg-card overflow-hidden">
-        {/* Staff Header */}
-        <div className="flex border-b border-border bg-card sticky top-0 z-10">
-          <div className="w-20 shrink-0 border-r border-border" />
+        <div
+          className="grid overflow-y-auto"
+          style={{
+            maxHeight: "calc(100vh - 380px)",
+            gridTemplateColumns: `5rem repeat(${staffCount}, minmax(140px, 1fr))`,
+          }}
+        >
+          {/* Corner cell (sticky top-left) */}
+          <div className="sticky top-0 left-0 z-30 border-b border-r border-border bg-card" />
+
+          {/* Staff header cells (sticky top) */}
           {staff.map((s) => (
             <div
               key={s.id}
-              className="flex flex-1 items-center gap-3 border-r border-border px-4 py-3 last:border-r-0"
+              className="sticky top-0 z-20 flex items-center gap-3 border-b border-r border-border bg-card px-4 py-3 last:border-r-0"
             >
               <div
-                className="flex h-10 w-10 items-center justify-center rounded-full text-ink text-sm font-bold"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-ink text-sm font-bold"
                 style={{ backgroundColor: s.color }}
               >
                 {s.name[0]}
               </div>
-              <div>
-                <div className="font-semibold text-sm">{s.name}</div>
-                <div className="text-xs text-muted-foreground">{s.role}</div>
+              <div className="min-w-0">
+                <div className="truncate font-semibold text-sm">{s.name}</div>
+                <div className="truncate text-xs text-muted-foreground">{s.role}</div>
               </div>
+            </div>
+          ))}
+
+          {/* Time rows */}
+          {TIME_SLOTS.map((slot) => (
+            <div key={`row-${slot}`} className="col-span-full grid" style={{ gridTemplateColumns: "subgrid" }}>
+              {/* Time label (sticky left) */}
+              <div
+                className="sticky left-0 z-10 flex items-start justify-end border-b border-r border-border/40 bg-card pr-3 pt-0.5"
+                style={{ height: `${SLOT_H}px` }}
+              >
+                <span className="text-xs text-muted-foreground">{formatTime12(slot)}</span>
+              </div>
+
+              {/* Staff slot cells */}
+              {staff.map((s) => (
+                <div
+                  key={`${slot}-${s.id}`}
+                  className="relative border-b border-r border-border/20 last:border-r-0 cursor-pointer hover:bg-accent/30 transition-colors"
+                  style={{ height: `${SLOT_H}px` }}
+                  onClick={() => handleSlotClick(s.id, slot)}
+                />
+              ))}
             </div>
           ))}
         </div>
 
-        {/* Time Grid */}
-        <div className="relative overflow-y-auto" style={{ maxHeight: "calc(100vh - 380px)" }}>
-          <div className="flex">
-            {/* Time Column */}
-            <div className="w-20 shrink-0 border-r border-border">
-              {TIME_SLOTS.map((slot) => (
-                <div
-                  key={slot}
-                  className="flex h-14 items-start justify-end border-b border-border/40 pr-3 pt-0.5"
-                >
-                  <span className="text-xs text-muted-foreground">
-                    {formatTime12(slot)}
-                  </span>
-                </div>
-              ))}
-            </div>
+        {/* Appointment cards + now-line overlay */}
+        <div
+          className="pointer-events-none relative grid"
+          style={{
+            gridTemplateColumns: `5rem repeat(${staffCount}, minmax(140px, 1fr))`,
+            marginTop: `-${SLOT_COUNT * SLOT_H}px`,
+            height: `${SLOT_COUNT * SLOT_H}px`,
+          }}
+        >
+          {/* Skip time column */}
+          <div />
 
-            {/* Staff Columns */}
-            {staff.map((s) => (
-              <div key={s.id} className="relative flex-1 border-r border-border last:border-r-0">
-                {TIME_SLOTS.map((slot) => (
-                  <div key={slot} className="h-14 border-b border-border/20" />
-                ))}
+          {/* Staff columns with appointment cards */}
+          {staff.map((s, colIdx) => (
+            <div key={s.id} className="relative">
+              {getStaffAppointments(s.id).map((appt) => {
+                const top = getSlotPosition(appt.start_time);
+                const height = (appt.duration / 30) * SLOT_H;
+                const serviceName = appt.services?.[0]?.name || "Service";
+                const colors = STATUS_COLORS[appt.status] ?? STATUS_COLORS.upcoming;
 
-                {getStaffAppointments(s.id).map((appt) => {
-                  const top = getSlotPosition(appt.start_time);
-                  const height = (appt.duration / 30) * 56;
-                  const serviceName = appt.services?.[0]?.name || "Service";
-
-                  return (
-                    <div
-                      key={appt.id}
-                      className="absolute left-1 right-1 rounded-lg border-l-4 px-2.5 py-1.5 shadow-sm cursor-pointer transition-all hover:shadow-md hover:scale-[1.01]"
-                      style={{
-                        top: `${top}px`,
-                        height: `${Math.max(height - 2, 44)}px`,
-                        backgroundColor: `${s.color}20`,
-                        borderLeftColor: s.color,
-                      }}
-                      onClick={() => {
-                        if (appt.status === "upcoming") updateStatus(appt.id, "in_progress");
-                        else if (appt.status === "in_progress") updateStatus(appt.id, "completed");
-                      }}
-                    >
-                      <div className="flex items-start justify-between gap-1">
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-semibold text-foreground leading-tight">
-                            {appt.client_name}
-                          </p>
-                          <p className="truncate text-xs text-muted-foreground mt-0.5">
-                            {serviceName}
-                            <span className="ml-1.5 opacity-60">({appt.duration}m)</span>
-                          </p>
-                        </div>
-                        <div className="mt-0.5 shrink-0">{getStatusIcon(appt.status)}</div>
+                return (
+                  <div
+                    key={appt.id}
+                    className={cn(
+                      "pointer-events-auto absolute left-1 right-1 rounded-lg border-l-4 px-2.5 py-1.5 shadow-sm cursor-pointer transition-all hover:shadow-md hover:scale-[1.01]",
+                      colors.bg,
+                      colors.border,
+                    )}
+                    style={{
+                      top: `${top}px`,
+                      height: `${Math.max(height - 2, 44)}px`,
+                    }}
+                    onClick={() => {
+                      if (appt.status === "upcoming") updateStatus(appt.id, "in_progress");
+                      else if (appt.status === "in_progress") updateStatus(appt.id, "completed");
+                    }}
+                  >
+                    <div className="flex items-start justify-between gap-1">
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-semibold text-foreground leading-tight">
+                          {appt.client_name}
+                        </p>
+                        <p className="truncate text-xs text-muted-foreground mt-0.5">
+                          {serviceName}
+                          <span className="ml-1.5 opacity-60">({appt.duration}m)</span>
+                        </p>
                       </div>
+                      <div className="mt-0.5 shrink-0">{getStatusIcon(appt.status)}</div>
                     </div>
-                  );
-                })}
-              </div>
-            ))}
-          </div>
+                  </div>
+                );
+              })}
+
+              {/* Now-line segment for this column */}
+              {showNowLine && nowLineTop > 0 && nowLineTop < SLOT_COUNT * SLOT_H && colIdx === 0 && (
+                <div
+                  className="pointer-events-none absolute left-0 z-20"
+                  style={{
+                    top: `${nowLineTop}px`,
+                    width: `calc(${staffCount} * 100%)`,
+                  }}
+                >
+                  <div className="flex items-center">
+                    <div className="h-2.5 w-2.5 rounded-full bg-red-500 -ml-1" />
+                    <div className="h-px flex-1 bg-red-500" />
+                  </div>
+                </div>
+              )}
+            </div>
+          ))}
         </div>
       </div>
 
@@ -259,6 +344,8 @@ export default function AppointmentsPage() {
         staff={staff}
         branchId={selectedBranch}
         onCreated={() => setRefreshKey((k) => k + 1)}
+        prefillStaffId={prefillStaffId}
+        prefillTime={prefillTime}
       />
     </div>
   );
@@ -280,5 +367,5 @@ function formatTime12(time: string) {
   const [h, m] = time.split(":").map(Number);
   const ampm = h >= 12 ? "PM" : "AM";
   const h12 = h % 12 || 12;
-  return `${String(h12).padStart(2, "0")}:${String(m).padStart(2, "0")} ${ampm}`;
+  return `${h12}:${String(m).padStart(2, "0")} ${ampm}`;
 }
