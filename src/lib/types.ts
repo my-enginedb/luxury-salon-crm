@@ -113,6 +113,21 @@ export interface InvoiceItem {
   total: number;
 }
 
+export interface InventoryItem {
+  id: string;
+  product_id: string | null;
+  name: string;
+  sku: string | null;
+  category: string | null;
+  quantity: number;
+  unit: string;
+  cost_price: number;
+  sell_price: number;
+  reorder_level: number;
+  branch_id: string | null;
+  updated_at: string;
+}
+
 export interface DayStats {
   total: number;
   completed: number;
