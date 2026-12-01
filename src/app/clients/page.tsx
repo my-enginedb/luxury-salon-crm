@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Plus, Search, Phone, Calendar as CalendarIcon, User, ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ClientDetailDialog } from "@/components/clients/client-detail-dialog";
 import type { Client } from "@/lib/types";
 import { formatPhone } from "@/lib/format";
 
@@ -26,6 +27,7 @@ export default function ClientsPage() {
   const [newGender, setNewGender] = useState("");
   const [saving, setSaving] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
 
   useEffect(() => {
     const params = new URLSearchParams();
@@ -135,7 +137,7 @@ export default function ClientsPage() {
           </thead>
           <tbody>
             {clients.map((c) => (
-              <tr key={c.id} className="border-b border-border/40 hover:bg-muted/30 transition-colors">
+              <tr key={c.id} onClick={() => setSelectedClientId(c.id)} className="border-b border-border/40 hover:bg-muted/30 transition-colors cursor-pointer">
                 <td className="px-5 py-3">
                   <div className="flex items-center gap-3">
                     <div className="flex h-9 w-9 items-center justify-center rounded-full bg-gold-500/20 text-gold-700">
@@ -205,6 +207,12 @@ export default function ClientsPage() {
           </div>
         </div>
       )}
+
+      <ClientDetailDialog
+        clientId={selectedClientId}
+        open={selectedClientId !== null}
+        onOpenChange={(open) => { if (!open) setSelectedClientId(null); }}
+      />
     </div>
   );
 }

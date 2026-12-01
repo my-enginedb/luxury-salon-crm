@@ -19,7 +19,8 @@ interface Props {
 
 const STATUS_DOT: Record<string, string> = {
   upcoming: "bg-amber-400",
-  in_progress: "bg-blue-500",
+  checked_in: "bg-blue-500",
+  in_progress: "bg-violet-500",
   completed: "bg-green-500",
   no_show: "bg-red-500",
   cancelled: "bg-gray-400",

@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+
+
 import { format, addDays, subDays, isToday } from "date-fns";
 import {
   ChevronLeft,
@@ -11,6 +13,8 @@ import {
   XCircle,
   Plus,
   Play,
+  UserCheck,
+  BadgeCheck,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -31,19 +35,21 @@ const TIME_SLOTS = Array.from({ length: SLOT_COUNT }, (_, i) => {
 });
 
 const STATUS_COLORS: Record<string, { bg: string; border: string }> = {
-  completed: { bg: "bg-green-50", border: "border-l-green-500" },
-  in_progress: { bg: "bg-blue-50", border: "border-l-blue-500" },
   upcoming: { bg: "bg-amber-50", border: "border-l-amber-400" },
+  checked_in: { bg: "bg-blue-50", border: "border-l-blue-500" },
+  in_progress: { bg: "bg-violet-50", border: "border-l-violet-500" },
+  completed: { bg: "bg-green-50", border: "border-l-green-500" },
+  paid: { bg: "bg-card", border: "border-l-gray-200" },
   no_show: { bg: "bg-red-50", border: "border-l-red-400" },
   cancelled: { bg: "bg-gray-50", border: "border-l-gray-400" },
 };
 
 export default function AppointmentsPage() {
-  const { branches, selectedBranch, setSelectedBranch } = useBranch();
+  const { branches, firms, selectedBranch, setSelectedBranch } = useBranch();
   const [date, setDate] = useState<Date | null>(null);
   const [staff, setStaff] = useState<Staff[]>([]);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
-  const [stats, setStats] = useState<DayStats>({ total: 0, completed: 0, in_service: 0, upcoming: 0, no_show: 0 });
+  const [stats, setStats] = useState<DayStats>({ total: 0, completed: 0, checked_in: 0, in_service: 0, upcoming: 0, no_show: 0 });
   const [viewMode, setViewMode] = useState<"Day" | "Week" | "Staff" | "Room">("Day");
   const [showNewAppt, setShowNewAppt] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -94,9 +100,10 @@ export default function AppointmentsPage() {
 
   const listTitle: Record<string, string> = {
     all: "All Bookings",
-    completed: "Completed",
-    in_progress: "In Service",
     upcoming: "Upcoming",
+    checked_in: "Checked In",
+    in_progress: "In Service",
+    completed: "Completed",
     no_show: "No Show",
   };
 
@@ -136,12 +143,17 @@ export default function AppointmentsPage() {
     setShowNewAppt(true);
   };
 
-  const getStatusIcon = (status: string) => {
+  const getStatusIcon = (status: string, isPaid: number) => {
+    if (status === "completed" && isPaid) {
+      return <BadgeCheck className="h-3.5 w-3.5 text-gray-400" />;
+    }
     switch (status) {
       case "completed":
         return <CheckCircle2 className="h-3.5 w-3.5 text-green-600" />;
       case "in_progress":
-        return <Play className="h-3 w-3 text-blue-600 fill-blue-600" />;
+        return <Play className="h-3 w-3 text-violet-600 fill-violet-600" />;
+      case "checked_in":
+        return <UserCheck className="h-3.5 w-3.5 text-blue-600" />;
       case "upcoming":
         return <Clock className="h-3.5 w-3.5 text-amber-600" />;
       case "no_show":
@@ -227,11 +239,12 @@ export default function AppointmentsPage() {
       </div>
 
       {/* Stats Bar */}
-      <div className="mb-6 grid grid-cols-5 gap-4">
+      <div className="mb-6 grid grid-cols-3 gap-4 sm:grid-cols-6">
         <StatCard icon={<CalendarIcon className="h-5 w-5 text-gold-700" />} label="Bookings" value={stats.total} onClick={() => setListFilter("all")} />
+        <StatCard icon={<Clock className="h-5 w-5 text-amber-600" />} label="Upcoming" value={stats.upcoming} onClick={() => setListFilter("upcoming")} />
+        <StatCard icon={<UserCheck className="h-5 w-5 text-blue-600" />} label="Checked In" value={stats.checked_in} onClick={() => setListFilter("checked_in")} />
+        <StatCard icon={<Play className="h-5 w-5 text-violet-600 fill-violet-600" />} label="In Service" value={stats.in_service} onClick={() => setListFilter("in_progress")} />
         <StatCard icon={<CheckCircle2 className="h-5 w-5 text-green-600" />} label="Completed" value={stats.completed} onClick={() => setListFilter("completed")} />
-        <StatCard icon={<Clock className="h-5 w-5 text-blue-600" />} label="In Service" value={stats.in_service} onClick={() => setListFilter("in_progress")} />
-        <StatCard icon={<CalendarIcon className="h-5 w-5 text-amber-600" />} label="Upcoming" value={stats.upcoming} onClick={() => setListFilter("upcoming")} />
         <StatCard icon={<XCircle className="h-5 w-5 text-red-600" />} label="No Show" value={stats.no_show} onClick={() => setListFilter("no_show")} />
       </div>
 
@@ -301,7 +314,8 @@ export default function AppointmentsPage() {
                   const top = getSlotPosition(appt.start_time);
                   const height = (appt.duration / 30) * SLOT_H;
                   const serviceName = appt.services?.[0]?.name || "Service";
-                  const colors = STATUS_COLORS[appt.status] ?? STATUS_COLORS.upcoming;
+                  const colorKey = appt.status === "completed" && appt.is_paid ? "paid" : appt.status;
+                  const colors = STATUS_COLORS[colorKey] ?? STATUS_COLORS.upcoming;
 
                   return (
                     <div
@@ -327,7 +341,7 @@ export default function AppointmentsPage() {
                             <span className="ml-1.5 opacity-60">({appt.duration}m)</span>
                           </p>
                         </div>
-                        <div className="mt-0.5 shrink-0">{getStatusIcon(appt.status)}</div>
+                        <div className="mt-0.5 shrink-0">{getStatusIcon(appt.status, appt.is_paid)}</div>
                       </div>
                     </div>
                   );
@@ -375,6 +389,8 @@ export default function AppointmentsPage() {
         }}
         staff={staff}
         onStaffChange={updateStaff}
+        firms={firms}
+        onPaymentComplete={() => setRefreshKey((k) => k + 1)}
       />
 
       <AppointmentListDialog

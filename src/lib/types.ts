@@ -13,6 +13,9 @@ export interface Firm {
   gstin: string | null;
   is_gst_registered: number;
   invoice_prefix: string | null;
+  address: string | null;
+  state: string | null;
+  state_code: string | null;
 }
 
 export interface Staff {
@@ -71,7 +74,8 @@ export interface Appointment {
   start_time: string;
   end_time: string;
   duration: number;
-  status: "upcoming" | "in_progress" | "completed" | "no_show" | "cancelled";
+  status: "upcoming" | "checked_in" | "in_progress" | "completed" | "no_show" | "cancelled";
+  is_paid: number;
   notes: string | null;
   services: { name: string; price: number }[];
 }
@@ -112,6 +116,7 @@ export interface InvoiceItem {
 export interface DayStats {
   total: number;
   completed: number;
+  checked_in: number;
   in_service: number;
   upcoming: number;
   no_show: number;

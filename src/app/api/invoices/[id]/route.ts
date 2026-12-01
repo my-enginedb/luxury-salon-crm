@@ -1,43 +1,41 @@
 import { NextRequest, NextResponse } from "next/server";
-import getDb from "@/lib/db";
+import { getSupabase, tenantId } from "@/lib/supabase";
 
 export async function GET(
   _req: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
-  const db = getDb();
+  const sb = getSupabase();
+  const tid = tenantId();
 
-  const invoice = db
-    .prepare(
-      `SELECT i.*, c.name AS client_name, c.phone AS client_phone,
-              f.name AS firm_name, f.is_gst_registered, f.gstin, f.invoice_prefix,
-              b.name AS branch_name
-       FROM invoices i
-       JOIN clients c ON c.id = i.client_id
-       JOIN firms f ON f.id = i.firm_id
-       JOIN branches b ON b.id = i.branch_id
-       WHERE i.id = ?`
-    )
-    .get(id) as Record<string, unknown> | undefined;
+  const { data: invoice } = await sb
+    .from("salon_invoices_full")
+    .select("*")
+    .eq("id", id)
+    .eq("tenant_id", tid)
+    .single();
 
   if (!invoice) {
     return NextResponse.json({ error: "Invoice not found" }, { status: 404 });
   }
 
-  invoice.items = db
-    .prepare("SELECT * FROM invoice_items WHERE invoice_id = ?")
-    .all(id);
+  const { data: items } = await sb
+    .from("salon_invoice_items")
+    .select("*")
+    .eq("invoice_id", id);
+
+  (invoice as Record<string, unknown>).items = items ?? [];
 
   return NextResponse.json(invoice);
 }
 
 export async function PATCH(
   req: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
-  const db = getDb();
+  const sb = getSupabase();
   const body = await req.json();
   const { payment_method, payment_status } = body as {
     payment_method?: string;
@@ -45,14 +43,19 @@ export async function PATCH(
   };
 
   if (payment_method) {
-    db.prepare(
-      "UPDATE invoices SET payment_method = ?, payment_status = 'paid', paid_at = datetime('now') WHERE id = ?"
-    ).run(payment_method, id);
+    await sb
+      .from("salon_invoices")
+      .update({
+        payment_method,
+        payment_status: "paid",
+        paid_at: new Date().toISOString(),
+      })
+      .eq("id", id);
   } else if (payment_status) {
-    db.prepare("UPDATE invoices SET payment_status = ? WHERE id = ?").run(
-      payment_status,
-      id
-    );
+    await sb
+      .from("salon_invoices")
+      .update({ payment_status })
+      .eq("id", id);
   }
 
   return NextResponse.json({ success: true });

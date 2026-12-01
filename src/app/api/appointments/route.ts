@@ -1,115 +1,131 @@
 import { NextRequest, NextResponse } from "next/server";
-import getDb from "@/lib/db";
-import { seedDatabase } from "@/lib/seed";
+import { getSupabase, tenantId, uid } from "@/lib/supabase";
 
 export async function GET(req: NextRequest) {
-  const db = getDb();
-  seedDatabase(db);
-  const date = req.nextUrl.searchParams.get("date") || new Date().toISOString().split("T")[0];
+  const sb = getSupabase();
+  const tid = tenantId();
+  const date =
+    req.nextUrl.searchParams.get("date") ||
+    new Date().toISOString().split("T")[0];
   const branch = req.nextUrl.searchParams.get("branch");
 
-  let apptQuery = `
-    SELECT a.*, c.name as client_name, c.phone as client_phone,
-           (s.first_name || ' ' || s.last_name) as staff_name, s.color as staff_color
-    FROM appointments a
-    JOIN clients c ON a.client_id = c.id
-    JOIN staff s ON a.staff_id = s.id
-    WHERE a.date = ?`;
-  const params: string[] = [date];
+  let query = sb
+    .from("salon_appointments_full")
+    .select("*")
+    .eq("tenant_id", tid)
+    .eq("date", date);
 
-  if (branch) {
-    apptQuery += " AND a.branch_id = ?";
-    params.push(branch);
-  }
-  apptQuery += " ORDER BY a.start_time";
+  if (branch) query = query.eq("branch_id", branch);
 
-  const appointments = db.prepare(apptQuery).all(...params) as Array<Record<string, unknown>>;
+  const { data: appointments } = await query.order("start_time");
 
-  const apptIds = appointments.map((a) => a.id as string);
+  const apptIds = (appointments ?? []).map((a) => a.id as string);
 
   if (apptIds.length > 0) {
-    const placeholders = apptIds.map(() => "?").join(",");
-    const services = db
-      .prepare(
-        `SELECT aps.appointment_id, sv.name, aps.price
-         FROM appointment_services aps
-         JOIN services sv ON aps.service_id = sv.id
-         WHERE aps.appointment_id IN (${placeholders})`
-      )
-      .all(...apptIds) as Array<{ appointment_id: string; name: string; price: number }>;
+    const { data: svcRows } = await sb
+      .from("salon_appointment_services")
+      .select("appointment_id, price, salon_services!service_id(name)")
+      .in("appointment_id", apptIds);
 
     const svcMap = new Map<string, { name: string; price: number }[]>();
-    for (const s of services) {
-      if (!svcMap.has(s.appointment_id)) svcMap.set(s.appointment_id, []);
-      svcMap.get(s.appointment_id)!.push({ name: s.name, price: s.price });
+    for (const row of svcRows ?? []) {
+      const aId = row.appointment_id as string;
+      if (!svcMap.has(aId)) svcMap.set(aId, []);
+      svcMap.get(aId)!.push({
+        name: ((row.salon_services as unknown) as { name: string } | null)?.name ?? "",
+        price: row.price as number,
+      });
     }
-
-    for (const a of appointments) {
-      a.services = svcMap.get(a.id as string) || [];
+    for (const a of appointments ?? []) {
+      (a as Record<string, unknown>).services =
+        svcMap.get(a.id as string) ?? [];
     }
-  } else {
-    // no appointments, still attach empty services
   }
 
-  let statsQuery = `
-    SELECT
-      COUNT(*) as total,
-      SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as completed,
-      SUM(CASE WHEN status = 'in_progress' THEN 1 ELSE 0 END) as in_service,
-      SUM(CASE WHEN status = 'upcoming' THEN 1 ELSE 0 END) as upcoming,
-      SUM(CASE WHEN status = 'no_show' THEN 1 ELSE 0 END) as no_show
-    FROM appointments WHERE date = ?`;
-  const statsParams: string[] = [date];
-  if (branch) {
-    statsQuery += " AND branch_id = ?";
-    statsParams.push(branch);
-  }
+  const { data: statsData } = await sb.rpc("salon_appointment_stats", {
+    p_tenant: tid,
+    p_date: date,
+    p_branch: branch || null,
+  });
 
-  const stats = db.prepare(statsQuery).get(...statsParams);
-
-  return NextResponse.json({ appointments, stats });
+  return NextResponse.json({
+    appointments: appointments ?? [],
+    stats: statsData ?? {
+      total: 0,
+      completed: 0,
+      checked_in: 0,
+      in_service: 0,
+      upcoming: 0,
+      no_show: 0,
+    },
+  });
 }
 
 export async function POST(req: NextRequest) {
-  const db = getDb();
+  const sb = getSupabase();
+  const tid = tenantId();
   const body = await req.json();
 
-  if (!body.client_id || !body.staff_id || !body.date || !body.start_time || !body.end_time || !body.duration) {
-    return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
+  if (
+    !body.client_id ||
+    !body.staff_id ||
+    !body.date ||
+    !body.start_time ||
+    !body.end_time ||
+    !body.duration
+  ) {
+    return NextResponse.json(
+      { error: "Missing required fields" },
+      { status: 400 },
+    );
   }
 
-  // Idempotent: if same client + staff + date + start_time exists (non-cancelled), return it
-  const existing = db
-    .prepare(
-      `SELECT id FROM appointments
-       WHERE client_id = ? AND staff_id = ? AND date = ? AND start_time = ? AND status != 'cancelled'`,
-    )
-    .get(body.client_id, body.staff_id, body.date, body.start_time) as { id: string } | undefined;
+  const { data: existing } = await sb
+    .from("salon_appointments")
+    .select("id")
+    .eq("tenant_id", tid)
+    .eq("client_id", body.client_id)
+    .eq("staff_id", body.staff_id)
+    .eq("date", body.date)
+    .eq("start_time", body.start_time)
+    .neq("status", "cancelled")
+    .maybeSingle();
 
   if (existing) {
-    return NextResponse.json({ id: existing.id, deduplicated: true }, { status: 200 });
+    return NextResponse.json(
+      { id: existing.id, deduplicated: true },
+      { status: 200 },
+    );
   }
 
-  const id = Math.random().toString(36).slice(2, 11) + Date.now().toString(36);
+  const id = uid("appt");
 
-  db.prepare(
-    `INSERT INTO appointments (id, client_id, staff_id, branch_id, firm_id, date, start_time, end_time, duration, status, notes)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'upcoming', ?)`,
-  ).run(
-    id, body.client_id, body.staff_id,
-    body.branch_id || null, body.firm_id || null,
-    body.date, body.start_time, body.end_time, body.duration,
-    body.notes || null,
-  );
+  await sb.from("salon_appointments").insert({
+    id,
+    tenant_id: tid,
+    client_id: body.client_id,
+    staff_id: body.staff_id,
+    branch_id: body.branch_id || null,
+    firm_id: body.firm_id || null,
+    date: body.date,
+    start_time: body.start_time,
+    end_time: body.end_time,
+    duration: body.duration,
+    status: "upcoming",
+    notes: body.notes || null,
+  });
 
   if (Array.isArray(body.services) && body.services.length > 0) {
-    const insertSvc = db.prepare(
-      "INSERT INTO appointment_services (id, appointment_id, service_id, price) VALUES (?, ?, ?, ?)",
+    const rows = (body.services as Array<{ id: string; price: number }>).map(
+      (svc) => ({
+        id: uid("as"),
+        tenant_id: tid,
+        appointment_id: id,
+        service_id: svc.id,
+        price: svc.price,
+      }),
     );
-    for (const svc of body.services as Array<{ id: string; price: number }>) {
-      const svcId = Math.random().toString(36).slice(2, 11) + Date.now().toString(36);
-      insertSvc.run(svcId, id, svc.id, svc.price);
-    }
+    await sb.from("salon_appointment_services").insert(rows);
   }
 
   return NextResponse.json({ id }, { status: 201 });
