@@ -5,15 +5,38 @@ import { seedDatabase } from "@/lib/seed";
 export async function GET(req: NextRequest) {
   const db = getDb();
   seedDatabase(db);
+
   const search = req.nextUrl.searchParams.get("q");
+  const limit = Number(req.nextUrl.searchParams.get("limit")) || 50;
+  const offset = Number(req.nextUrl.searchParams.get("offset")) || 0;
+
+  let where = "";
+  const params: (string | number)[] = [];
+
   if (search) {
-    const clients = db
-      .prepare("SELECT * FROM clients WHERE name LIKE ? OR phone LIKE ? ORDER BY name LIMIT 20")
-      .all(`%${search}%`, `%${search}%`);
-    return NextResponse.json(clients);
+    where = "WHERE c.name LIKE ? OR c.phone LIKE ?";
+    params.push(`%${search}%`, `%${search}%`);
   }
-  const clients = db.prepare("SELECT * FROM clients ORDER BY name").all();
-  return NextResponse.json(clients);
+
+  const countRow = db
+    .prepare(`SELECT COUNT(*) AS cnt FROM clients c ${where}`)
+    .get(...params) as { cnt: number };
+
+  const clients = db
+    .prepare(
+      `SELECT c.*,
+              COUNT(a.id) AS visit_count,
+              MAX(a.date) AS last_visit
+       FROM clients c
+       LEFT JOIN appointments a ON a.client_id = c.id AND a.status IN ('completed','in_progress')
+       ${where}
+       GROUP BY c.id
+       ORDER BY c.name
+       LIMIT ? OFFSET ?`
+    )
+    .all(...params, limit, offset);
+
+  return NextResponse.json({ clients, total: countRow.cnt });
 }
 
 export async function POST(req: NextRequest) {

@@ -1,11 +1,16 @@
 "use client";
 
-import { Package, AlertTriangle, TrendingDown } from "lucide-react";
+import { Package, AlertTriangle, TrendingDown, Construction } from "lucide-react";
 
 export default function InventoryPage() {
   return (
     <div>
-      <h1 className="mb-6 text-2xl font-bold">Inventory</h1>
+      <div className="mb-6 flex items-center gap-3">
+        <h1 className="text-2xl font-bold">Inventory</h1>
+        <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-700">
+          Coming Soon
+        </span>
+      </div>
       <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
         <div className="flex items-start gap-4 rounded-xl border border-border bg-card p-5">
           <Package className="h-8 w-8 text-gold-700" />
@@ -29,8 +34,9 @@ export default function InventoryPage() {
           </div>
         </div>
       </div>
-      <div className="mt-8 rounded-xl border border-dashed border-border bg-muted/30 p-10 text-center">
-        <p className="text-muted-foreground">Inventory management — coming next</p>
+      <div className="mt-8 flex flex-col items-center gap-3 rounded-xl border border-dashed border-border bg-muted/30 p-10 text-center">
+        <Construction className="h-10 w-10 text-muted-foreground/50" />
+        <p className="text-muted-foreground">Inventory management is under development</p>
       </div>
     </div>
   );

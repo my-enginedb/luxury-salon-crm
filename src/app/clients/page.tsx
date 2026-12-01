@@ -1,13 +1,23 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Plus, Search, Phone, Mail, User } from "lucide-react";
+import { Plus, Search, Phone, Calendar as CalendarIcon, User, ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { Client } from "@/lib/types";
+import { formatPhone } from "@/lib/format";
+
+const PAGE_SIZE = 20;
+
+interface ClientWithVisits extends Client {
+  visit_count: number;
+  last_visit: string | null;
+}
 
 export default function ClientsPage() {
-  const [clients, setClients] = useState<Client[]>([]);
+  const [clients, setClients] = useState<ClientWithVisits[]>([]);
+  const [totalCount, setTotalCount] = useState(0);
+  const [page, setPage] = useState(0);
   const [search, setSearch] = useState("");
   const [showAdd, setShowAdd] = useState(false);
   const [newName, setNewName] = useState("");
@@ -18,11 +28,24 @@ export default function ClientsPage() {
   const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
-    const q = search ? `?q=${encodeURIComponent(search)}` : "";
-    fetch(`/api/clients${q}`)
+    const params = new URLSearchParams();
+    if (search) params.set("q", search);
+    params.set("limit", String(PAGE_SIZE));
+    params.set("offset", String(page * PAGE_SIZE));
+    const qs = params.toString();
+    fetch(`/api/clients?${qs}`)
       .then((r) => r.json())
-      .then(setClients);
-  }, [search, refreshKey]);
+      .then((data: { clients: ClientWithVisits[]; total: number }) => {
+        setClients(data.clients);
+        setTotalCount(data.total);
+      });
+  }, [search, page, refreshKey]);
+
+  useEffect(() => {
+    Promise.resolve().then(() => setPage(0));
+  }, [search]);
+
+  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
 
   const handleAdd = async () => {
     if (!newName || !newPhone) return;
@@ -51,7 +74,6 @@ export default function ClientsPage() {
         </Button>
       </div>
 
-      {/* Search */}
       <div className="relative mb-6 max-w-md">
         <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
         <Input
@@ -62,7 +84,6 @@ export default function ClientsPage() {
         />
       </div>
 
-      {/* Add Client Form */}
       {showAdd && (
         <div className="mb-6 rounded-xl border border-border bg-card p-5">
           <h3 className="mb-4 font-semibold">New Client</h3>
@@ -73,7 +94,7 @@ export default function ClientsPage() {
             </div>
             <div>
               <label className="mb-1 block text-sm text-muted-foreground">Phone *</label>
-              <Input value={newPhone} onChange={(e) => setNewPhone(e.target.value)} placeholder="Phone number" />
+              <Input value={newPhone} onChange={(e) => setNewPhone(e.target.value)} placeholder="+91 98765 43210" />
             </div>
             <div>
               <label className="mb-1 block text-sm text-muted-foreground">Email</label>
@@ -102,14 +123,13 @@ export default function ClientsPage() {
         </div>
       )}
 
-      {/* Client List */}
       <div className="rounded-xl border border-border bg-card overflow-hidden">
         <table className="w-full">
           <thead className="border-b border-border bg-muted/50">
             <tr>
               <th className="px-5 py-3 text-left text-sm font-medium text-muted-foreground">Name</th>
               <th className="px-5 py-3 text-left text-sm font-medium text-muted-foreground">Phone</th>
-              <th className="px-5 py-3 text-left text-sm font-medium text-muted-foreground">Email</th>
+              <th className="px-5 py-3 text-left text-sm font-medium text-muted-foreground">Last Visit</th>
               <th className="px-5 py-3 text-left text-sm font-medium text-muted-foreground">Gender</th>
             </tr>
           </thead>
@@ -127,17 +147,22 @@ export default function ClientsPage() {
                 <td className="px-5 py-3">
                   <div className="flex items-center gap-2 text-sm text-muted-foreground">
                     <Phone className="h-3.5 w-3.5" />
-                    {c.phone}
+                    {formatPhone(c.phone)}
                   </div>
                 </td>
                 <td className="px-5 py-3">
-                  {c.email ? (
+                  {c.last_visit ? (
                     <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                      <Mail className="h-3.5 w-3.5" />
-                      {c.email}
+                      <CalendarIcon className="h-3.5 w-3.5" />
+                      {c.last_visit}
+                      {c.visit_count > 1 && (
+                        <span className="rounded-full bg-gold-500/15 px-1.5 py-0.5 text-[10px] font-medium text-gold-700">
+                          {c.visit_count} visits
+                        </span>
+                      )}
                     </div>
                   ) : (
-                    <span className="text-sm text-muted-foreground/50">-</span>
+                    <span className="text-sm text-muted-foreground/50">No visits</span>
                   )}
                 </td>
                 <td className="px-5 py-3 text-sm capitalize text-muted-foreground">{c.gender || "-"}</td>
@@ -151,6 +176,35 @@ export default function ClientsPage() {
           </tbody>
         </table>
       </div>
+
+      {totalPages > 1 && (
+        <div className="mt-4 flex items-center justify-between">
+          <p className="text-sm text-muted-foreground">
+            {page * PAGE_SIZE + 1}&ndash;{Math.min((page + 1) * PAGE_SIZE, totalCount)} of {totalCount} clients
+          </p>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setPage((p) => Math.max(0, p - 1))}
+              disabled={page === 0}
+              className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-accent transition-colors disabled:opacity-30"
+              aria-label="Previous page"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <span className="text-sm font-medium">
+              {page + 1} / {totalPages}
+            </span>
+            <button
+              onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
+              disabled={page >= totalPages - 1}
+              className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-accent transition-colors disabled:opacity-30"
+              aria-label="Next page"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

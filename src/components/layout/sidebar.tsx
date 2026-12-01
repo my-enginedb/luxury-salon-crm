@@ -15,6 +15,8 @@ import {
   Settings,
 } from "lucide-react";
 
+const SOON = new Set(["/inventory", "/marketing"]);
+
 const navItems = [
   { label: "Appointments", href: "/", icon: Calendar },
   { label: "Clients", href: "/clients", icon: Users },
@@ -63,6 +65,7 @@ export function Sidebar() {
               item.href === "/"
                 ? pathname === "/"
                 : pathname.startsWith(item.href);
+            const isSoon = SOON.has(item.href);
             return (
               <li key={item.href}>
                 <Link
@@ -76,6 +79,11 @@ export function Sidebar() {
                 >
                   <item.icon className="h-4.5 w-4.5" />
                   {item.label}
+                  {isSoon && (
+                    <span className="ml-auto rounded bg-amber-500/20 px-1.5 py-0.5 text-[9px] font-bold uppercase leading-none text-amber-400">
+                      Soon
+                    </span>
+                  )}
                 </Link>
               </li>
             );

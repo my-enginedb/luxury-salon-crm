@@ -5,7 +5,7 @@ import { Plus, Phone, Building2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useBranch } from "@/components/providers/branch-provider";
 import type { Staff } from "@/lib/types";
-import { formatPaise } from "@/lib/types";
+import { formatPhone } from "@/lib/format";
 
 export default function StaffPage() {
   const { branches, firms, selectedBranch, setSelectedBranch } = useBranch();
@@ -28,7 +28,6 @@ export default function StaffPage() {
         </Button>
       </div>
 
-      {/* Branch Filter */}
       <div className="mb-6">
         <select
           value={selectedBranch}
@@ -41,7 +40,6 @@ export default function StaffPage() {
         </select>
       </div>
 
-      {/* Staff Grid */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
         {staff.map((s) => (
           <div key={s.id} className="rounded-xl border border-border bg-card p-5 hover:shadow-md transition-shadow">
@@ -68,17 +66,13 @@ export default function StaffPage() {
                   <span className="text-muted-foreground">Phone</span>
                   <div className="flex items-center gap-1">
                     <Phone className="h-3.5 w-3.5 text-muted-foreground" />
-                    <span>{s.phone}</span>
+                    <span>{formatPhone(s.phone)}</span>
                   </div>
                 </div>
               )}
               <div className="flex items-center justify-between">
                 <span className="text-muted-foreground">Commission</span>
                 <span className="font-medium">{s.commission_pct}%</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-muted-foreground">Basic Salary</span>
-                <span className="font-medium text-gold-700">{formatPaise(s.basic_salary)}</span>
               </div>
             </div>
 

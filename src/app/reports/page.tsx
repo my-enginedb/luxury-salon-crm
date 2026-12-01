@@ -15,6 +15,28 @@ import {
 import { useBranch } from "@/components/providers/branch-provider";
 import { formatPaise } from "@/lib/types";
 
+type Period = "today" | "7d" | "30d" | "90d" | "all";
+
+function periodDates(period: Period): { from: string; to: string } | null {
+  if (period === "all") return null;
+  const now = new Date();
+  const to = now.toISOString().slice(0, 10);
+  const offset =
+    period === "today" ? 0 : period === "7d" ? 6 : period === "30d" ? 29 : 89;
+  const from = new Date(now.getTime() - offset * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+  return { from, to };
+}
+
+const PERIOD_LABELS: Record<Period, string> = {
+  today: "Today",
+  "7d": "7 Days",
+  "30d": "30 Days",
+  "90d": "90 Days",
+  all: "All Time",
+};
+
 interface ReportData {
   revenue: {
     invoice_count: number;
@@ -36,13 +58,20 @@ interface ReportData {
 export default function ReportsPage() {
   const { branches, selectedBranch, setSelectedBranch } = useBranch();
   const [data, setData] = useState<ReportData | null>(null);
+  const [period, setPeriod] = useState<Period>("30d");
 
   useEffect(() => {
     if (!selectedBranch) return;
-    fetch(`/api/reports?branch=${selectedBranch}`)
+    const params = new URLSearchParams({ branch: selectedBranch });
+    const dates = periodDates(period);
+    if (dates) {
+      params.set("from", dates.from);
+      params.set("to", dates.to);
+    }
+    fetch(`/api/reports?${params.toString()}`)
       .then((r) => r.json())
       .then(setData);
-  }, [selectedBranch]);
+  }, [selectedBranch, period]);
 
   if (!data) {
     return (
@@ -57,6 +86,7 @@ export default function ReportsPage() {
     );
   }
 
+  const netRevenue = data.revenue.total_subtotal - data.revenue.total_discount;
   const maxServiceRevenue = Math.max(
     ...data.topServices.map((s) => s.total_revenue),
     1
@@ -76,37 +106,50 @@ export default function ReportsPage() {
     <div>
       <div className="mb-6 flex items-center justify-between">
         <h1 className="text-2xl font-bold">Reports & Analytics</h1>
-        <select
-          value={selectedBranch}
-          onChange={(e) => setSelectedBranch(e.target.value)}
-          className="rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-gold-500"
-        >
-          {branches.map((b) => (
-            <option key={b.id} value={b.id}>
-              {b.name}
-            </option>
-          ))}
-        </select>
+        <div className="flex items-center gap-3">
+          <div className="flex gap-1 rounded-lg bg-muted p-1">
+            {(Object.keys(PERIOD_LABELS) as Period[]).map((p) => (
+              <button
+                key={p}
+                onClick={() => setPeriod(p)}
+                className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
+                  period === p
+                    ? "bg-gold-500 text-ink shadow-sm"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {PERIOD_LABELS[p]}
+              </button>
+            ))}
+          </div>
+          <select
+            value={selectedBranch}
+            onChange={(e) => setSelectedBranch(e.target.value)}
+            className="rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-gold-500"
+          >
+            {branches.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
       {/* KPI Cards */}
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <KPICard
           icon={<IndianRupee className="h-5 w-5" />}
-          label="Total Revenue"
+          label="Gross Revenue"
           value={formatPaise(data.revenue.total_revenue)}
-          sub={`${data.revenue.invoice_count} invoices`}
+          sub={`${data.revenue.invoice_count} invoices (incl. tax)`}
           accent
         />
         <KPICard
           icon={<Receipt className="h-5 w-5" />}
-          label="Avg Ticket Size"
-          value={
-            data.revenue.invoice_count > 0
-              ? formatPaise(Math.round(data.revenue.total_revenue / data.revenue.invoice_count))
-              : "₹0"
-          }
-          sub="per invoice"
+          label="Net Revenue"
+          value={formatPaise(netRevenue)}
+          sub={data.revenue.total_discount > 0 ? `After ${formatPaise(data.revenue.total_discount)} discount` : "Before tax"}
         />
         <KPICard
           icon={<TrendingUp className="h-5 w-5" />}
@@ -313,9 +356,9 @@ export default function ReportsPage() {
           <h2 className="mb-4 font-semibold">GST Summary</h2>
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
             <div>
-              <p className="text-sm text-muted-foreground">Taxable Value</p>
+              <p className="text-sm text-muted-foreground">Taxable Value (Net)</p>
               <p className="text-lg font-bold">
-                {formatPaise(data.revenue.total_subtotal - data.revenue.total_discount)}
+                {formatPaise(netRevenue)}
               </p>
             </div>
             <div>
