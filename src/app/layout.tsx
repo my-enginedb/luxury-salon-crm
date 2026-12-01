@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { Geist, Geist_Mono } from "next/font/google";
+import { Cormorant_Garamond } from "next/font/google";
 import "./globals.css";
-import { Sidebar } from "@/components/layout/sidebar";
-import { TopBar } from "@/components/layout/top-bar";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { BranchProvider } from "@/components/providers/branch-provider";
+import { SidebarProvider } from "@/components/providers/sidebar-provider";
+import { Shell } from "@/components/layout/shell";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -13,6 +16,12 @@ const geistSans = Geist({
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
+});
+
+const cormorant = Cormorant_Garamond({
+  variable: "--font-cormorant",
+  subsets: ["latin"],
+  weight: ["500", "600", "700"],
 });
 
 export const metadata: Metadata = {
@@ -27,16 +36,18 @@ export default function RootLayout({
 }) {
   return (
     <html
-      lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      lang="en-IN"
+      className={`${geistSans.variable} ${geistMono.variable} ${cormorant.variable} h-full`}
     >
-      <body className="min-h-full">
+      <body className="min-h-full font-sans antialiased">
         <TooltipProvider>
-          <Sidebar />
-          <div className="ml-[200px] min-h-screen">
-            <TopBar />
-            <main className="p-6">{children}</main>
-          </div>
+          <SidebarProvider>
+            <Shell>
+              <Suspense>
+                <BranchProvider>{children}</BranchProvider>
+              </Suspense>
+            </Shell>
+          </SidebarProvider>
         </TooltipProvider>
       </body>
     </html>
