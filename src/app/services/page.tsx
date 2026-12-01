@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Plus, Clock, IndianRupee } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ServiceDetailDialog } from "@/components/services/service-detail-dialog";
 import type { Service } from "@/lib/types";
 import { formatPaise } from "@/lib/types";
 
@@ -17,6 +18,7 @@ export default function ServicesPage() {
   const [newCategory, setNewCategory] = useState("");
   const [saving, setSaving] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [selectedService, setSelectedService] = useState<Service | null>(null);
 
   useEffect(() => {
     fetch("/api/services")
@@ -114,7 +116,12 @@ export default function ServicesPage() {
             </div>
             <div className="divide-y divide-border/40">
               {cat.services.map((s) => (
-                <div key={s.id} className="flex items-center justify-between px-5 py-3 hover:bg-muted/20 transition-colors">
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => setSelectedService(s)}
+                  className="flex w-full items-center justify-between px-5 py-3 hover:bg-muted/20 transition-colors cursor-pointer text-left"
+                >
                   <div>
                     <span className="font-medium">{s.name}</span>
                   </div>
@@ -128,12 +135,18 @@ export default function ServicesPage() {
                       {formatPaise(s.price)}
                     </div>
                   </div>
-                </div>
+                </button>
               ))}
             </div>
           </div>
         ))}
       </div>
+
+      <ServiceDetailDialog
+        service={selectedService}
+        open={selectedService !== null}
+        onOpenChange={(open) => { if (!open) setSelectedService(null); }}
+      />
     </div>
   );
 }

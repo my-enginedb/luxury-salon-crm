@@ -15,6 +15,7 @@ import {
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { NewAppointmentDialog } from "@/components/appointments/new-appointment-dialog";
+import { AppointmentDetailDialog } from "@/components/appointments/appointment-detail-dialog";
 import { useBranch } from "@/components/providers/branch-provider";
 import type { Appointment, Staff, DayStats } from "@/lib/types";
 
@@ -48,6 +49,7 @@ export default function AppointmentsPage() {
   const [prefillStaffId, setPrefillStaffId] = useState<string | undefined>();
   const [prefillTime, setPrefillTime] = useState<string | undefined>();
   const [nowMinutes, setNowMinutes] = useState(0);
+  const [selectedAppt, setSelectedAppt] = useState<Appointment | null>(null);
 
   useEffect(() => {
     Promise.resolve().then(() => {
@@ -294,10 +296,7 @@ export default function AppointmentsPage() {
                       top: `${top}px`,
                       height: `${Math.max(height - 2, 44)}px`,
                     }}
-                    onClick={() => {
-                      if (appt.status === "upcoming") updateStatus(appt.id, "in_progress");
-                      else if (appt.status === "in_progress") updateStatus(appt.id, "completed");
-                    }}
+                    onClick={() => setSelectedAppt(appt)}
                   >
                     <div className="flex items-start justify-between gap-1">
                       <div className="min-w-0 flex-1">
@@ -344,6 +343,16 @@ export default function AppointmentsPage() {
         onCreated={() => setRefreshKey((k) => k + 1)}
         prefillStaffId={prefillStaffId}
         prefillTime={prefillTime}
+      />
+
+      <AppointmentDetailDialog
+        appointment={selectedAppt}
+        open={selectedAppt !== null}
+        onOpenChange={(open) => { if (!open) setSelectedAppt(null); }}
+        onStatusChange={(id, status) => {
+          updateStatus(id, status);
+          setSelectedAppt(null);
+        }}
       />
     </div>
   );
