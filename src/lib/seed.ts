@@ -72,14 +72,14 @@ export async function seedDatabase() {
   }));
   await sb.from("salon_staff").insert(staffRows);
 
-  // Service categories
+  // Service categories (SAC: 999721 hairdressing, 999722 cosmetic/nails, 999729 other beauty)
   await sb.from("salon_service_categories").insert([
-    { id: "cat_hair", tenant_id: tid, name: "Hair" },
-    { id: "cat_skin", tenant_id: tid, name: "Skin & Beauty" },
-    { id: "cat_grooming", tenant_id: tid, name: "Grooming" },
-    { id: "cat_nails", tenant_id: tid, name: "Nails" },
-    { id: "cat_spa", tenant_id: tid, name: "Spa & Wellness" },
-    { id: "cat_bridal", tenant_id: tid, name: "Bridal" },
+    { id: "cat_hair", tenant_id: tid, name: "Hair", sac_code: "999721" },
+    { id: "cat_skin", tenant_id: tid, name: "Skin & Beauty", sac_code: "999722" },
+    { id: "cat_grooming", tenant_id: tid, name: "Grooming", sac_code: "999721" },
+    { id: "cat_nails", tenant_id: tid, name: "Nails", sac_code: "999722" },
+    { id: "cat_spa", tenant_id: tid, name: "Spa & Wellness", sac_code: "999729" },
+    { id: "cat_bridal", tenant_id: tid, name: "Bridal", sac_code: "999729" },
   ]);
 
   // Services
@@ -124,6 +124,7 @@ export async function seedDatabase() {
     price: s.price,
     category_id: s.cat,
     is_active: 1,
+    gst_rate_bps: 500,
   }));
   await sb.from("salon_services").insert(svcRows);
 

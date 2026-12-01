@@ -40,7 +40,7 @@ interface BillableAppointment {
   start_time: string;
   end_time: string;
   duration: number;
-  services: { name: string; price: number; charged_price: number }[];
+  services: { service_id: string; name: string; price: number; charged_price: number }[];
 }
 
 interface InvoiceRecord {
@@ -286,15 +286,6 @@ export default function POSPage() {
     if (!billingAppt) return;
     setLoading(true);
 
-    const items = billingAppt.services.map((s) => ({
-      service_id: "",
-      description: s.name,
-      hsn_sac: "996311",
-      quantity: 1,
-      unit_price: s.charged_price,
-      discount: 0,
-    }));
-
     const firmId =
       billingAppt.firm_id ||
       firms.find((f) => f.branch_id === billingAppt.branch_id)?.id;
@@ -311,7 +302,7 @@ export default function POSPage() {
         client_id: billingAppt.client_id,
         firm_id: firmId,
         branch_id: billingAppt.branch_id,
-        items,
+        service_ids: billingAppt.services.map((s) => s.service_id),
         discount,
         payment_method: paymentMethod,
       }),
@@ -339,15 +330,6 @@ export default function POSPage() {
       return;
     }
 
-    const items = walkInLines.map((l) => ({
-      service_id: l.service_id,
-      description: l.name,
-      hsn_sac: "996311",
-      quantity: 1,
-      unit_price: l.price,
-      discount: 0,
-    }));
-
     const res = await fetch("/api/invoices", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -355,7 +337,7 @@ export default function POSPage() {
         client_id: walkInClient.id,
         firm_id: firm.id,
         branch_id: selectedBranch,
-        items,
+        service_ids: walkInLines.map((l) => l.service_id),
         discount: walkInDiscount,
         payment_method: walkInPayment,
       }),
@@ -402,8 +384,8 @@ export default function POSPage() {
           <td class="r">${item.quantity}</td>
           <td class="r">${fmt(item.unit_price)}</td>
           <td class="r">${fmt(item.total)}</td>
-          ${isGst ? `<td class="r">9%</td><td class="r">${fmt(Math.round(item.total * 0.09))}</td><td class="r">9%</td><td class="r">${fmt(Math.round(item.total * 0.09))}</td>` : ""}
-          <td class="r"><b>${fmt(item.total + (isGst ? Math.round(item.total * 0.18) : 0))}</b></td>
+          ${isGst ? `<td class="r">2.5%</td><td class="r">${fmt(Math.round(item.total * 0.025))}</td><td class="r">2.5%</td><td class="r">${fmt(Math.round(item.total * 0.025))}</td>` : ""}
+          <td class="r"><b>${fmt(item.total + (isGst ? Math.round(item.total * 0.05) : 0))}</b></td>
         </tr>`
       )
       .join("");
@@ -461,7 +443,7 @@ export default function POSPage() {
       <div class="totals">
         <div class="row"><span>Subtotal</span><span>${fmt(inv.subtotal)}</span></div>
         ${inv.discount > 0 ? `<div class="row"><span>Discount</span><span>-${fmt(inv.discount)}</span></div>` : ""}
-        ${isGst ? `<div class="row"><span>CGST (9%)</span><span>${fmt(inv.cgst)}</span></div><div class="row"><span>SGST (9%)</span><span>${fmt(inv.sgst)}</span></div>` : ""}
+        ${isGst ? `<div class="row"><span>CGST (2.5%)</span><span>${fmt(inv.cgst)}</span></div><div class="row"><span>SGST (2.5%)</span><span>${fmt(inv.sgst)}</span></div>` : ""}
         <div class="row grand"><span>Grand Total</span><span>₹${(inv.total / 100).toLocaleString("en-IN")}</span></div>
       </div>
       <div class="words">${amountInWords(inv.total)}</div>
@@ -500,7 +482,7 @@ export default function POSPage() {
       discount
     : 0;
   const billingTax = billingFirm?.is_gst_registered
-    ? Math.round(billingSubtotal * 0.18)
+    ? Math.round(billingSubtotal * 0.05)
     : 0;
   const billingTotal = billingSubtotal + billingTax;
 
@@ -684,7 +666,7 @@ export default function POSPage() {
                     <thead>
                       <tr className="border-b border-border text-muted-foreground">
                         <th className="py-2 text-left font-medium">Service</th>
-                        <th className="py-2 text-left font-medium">HSN/SAC</th>
+                        <th className="py-2 text-left font-medium">SAC</th>
                         <th className="py-2 text-right font-medium">Amount</th>
                       </tr>
                     </thead>
@@ -692,7 +674,7 @@ export default function POSPage() {
                       {billingAppt.services.map((s, i) => (
                         <tr key={i} className="border-b border-border/40">
                           <td className="py-2">{s.name}</td>
-                          <td className="py-2 font-mono text-xs">996311</td>
+                          <td className="py-2 font-mono text-xs text-muted-foreground">—</td>
                           <td className="py-2 text-right">
                             {formatPaise(s.charged_price)}
                           </td>
@@ -718,18 +700,18 @@ export default function POSPage() {
                       <>
                         <div className="flex justify-between text-sm">
                           <span className="text-muted-foreground">
-                            CGST (9%)
+                            CGST (2.5%)
                           </span>
                           <span>
-                            {formatPaise(Math.round(billingSubtotal * 0.09))}
+                            {formatPaise(Math.round(billingSubtotal * 0.025))}
                           </span>
                         </div>
                         <div className="flex justify-between text-sm">
                           <span className="text-muted-foreground">
-                            SGST (9%)
+                            SGST (2.5%)
                           </span>
                           <span>
-                            {formatPaise(Math.round(billingSubtotal * 0.09))}
+                            {formatPaise(Math.round(billingSubtotal * 0.025))}
                           </span>
                         </div>
                       </>
@@ -966,7 +948,7 @@ export default function POSPage() {
                       walkInLines.reduce((s, l) => s + l.price, 0) -
                       walkInDiscount;
                     const tax = walkInFirm?.is_gst_registered
-                      ? Math.round(sub * 0.18)
+                      ? Math.round(sub * 0.05)
                       : 0;
                     const total = sub + tax;
                     return (
@@ -981,18 +963,18 @@ export default function POSPage() {
                           <>
                             <div className="flex justify-between text-sm">
                               <span className="text-muted-foreground">
-                                CGST (9%)
+                                CGST (2.5%)
                               </span>
                               <span>
-                                {formatPaise(Math.round(sub * 0.09))}
+                                {formatPaise(Math.round(sub * 0.025))}
                               </span>
                             </div>
                             <div className="flex justify-between text-sm">
                               <span className="text-muted-foreground">
-                                SGST (9%)
+                                SGST (2.5%)
                               </span>
                               <span>
-                                {formatPaise(Math.round(sub * 0.09))}
+                                {formatPaise(Math.round(sub * 0.025))}
                               </span>
                             </div>
                           </>
@@ -1329,8 +1311,8 @@ export default function POSPage() {
                     </thead>
                     <tbody>
                       {viewInvoice.items.map((item, i) => {
-                        const itemCgst = isGst ? Math.round(item.total * 0.09) : 0;
-                        const itemSgst = isGst ? Math.round(item.total * 0.09) : 0;
+                        const itemCgst = isGst ? Math.round(item.total * 0.025) : 0;
+                        const itemSgst = isGst ? Math.round(item.total * 0.025) : 0;
                         return (
                           <tr key={i} className="border-b border-border/40">
                             <td className="py-2 text-muted-foreground">{i + 1}</td>
@@ -1340,10 +1322,10 @@ export default function POSPage() {
                             {isGst && (
                               <>
                                 <td className="py-2 text-right text-xs">
-                                  <span className="text-muted-foreground">9% </span>{formatPaise(itemCgst)}
+                                  <span className="text-muted-foreground">2.5% </span>{formatPaise(itemCgst)}
                                 </td>
                                 <td className="py-2 text-right text-xs">
-                                  <span className="text-muted-foreground">9% </span>{formatPaise(itemSgst)}
+                                  <span className="text-muted-foreground">2.5% </span>{formatPaise(itemSgst)}
                                 </td>
                               </>
                             )}
@@ -1372,11 +1354,11 @@ export default function POSPage() {
                   {isGst && (
                     <>
                       <div className="flex justify-between text-sm">
-                        <span className="text-muted-foreground">CGST (9%)</span>
+                        <span className="text-muted-foreground">CGST (2.5%)</span>
                         <span>{formatPaise(viewInvoice.cgst)}</span>
                       </div>
                       <div className="flex justify-between text-sm">
-                        <span className="text-muted-foreground">SGST (9%)</span>
+                        <span className="text-muted-foreground">SGST (2.5%)</span>
                         <span>{formatPaise(viewInvoice.sgst)}</span>
                       </div>
                     </>

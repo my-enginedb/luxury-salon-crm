@@ -57,25 +57,37 @@ export async function POST(req: NextRequest) {
     client_id,
     firm_id,
     branch_id,
-    items,
+    service_ids,
     discount = 0,
     payment_method,
+    idempotency_key,
   } = body as {
     appointment_id?: string;
     client_id: string;
     firm_id: string;
     branch_id: string;
-    items: {
-      service_id: string;
-      description: string;
-      hsn_sac?: string;
-      quantity: number;
-      unit_price: number;
-      discount: number;
-    }[];
+    service_ids: string[];
     discount?: number;
     payment_method?: string;
+    idempotency_key?: string;
   };
+
+  if (idempotency_key) {
+    const { data: dup } = await sb
+      .from("salon_invoices")
+      .select("id, invoice_number, total, firm_id")
+      .eq("tenant_id", tid)
+      .eq("idempotency_key", idempotency_key)
+      .maybeSingle();
+    if (dup) {
+      return NextResponse.json({
+        id: dup.id,
+        invoice_number: dup.invoice_number,
+        total: dup.total,
+        deduplicated: true,
+      });
+    }
+  }
 
   const { data: firm } = await sb
     .from("salon_firms")
@@ -87,49 +99,112 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Firm not found" }, { status: 400 });
   }
 
-  const subtotal = items.reduce(
-    (sum, it) => sum + it.unit_price * it.quantity - it.discount,
-    0,
-  );
-  const discountedSubtotal = subtotal - discount;
-
-  let cgst = 0;
-  let sgst = 0;
-  let taxAmount = 0;
-  const taxRate = firm.is_gst_registered ? 18 : 0;
-
-  if (firm.is_gst_registered) {
-    cgst = Math.round(discountedSubtotal * 0.09);
-    sgst = Math.round(discountedSubtotal * 0.09);
-    taxAmount = cgst + sgst;
+  if (!service_ids || service_ids.length === 0) {
+    return NextResponse.json(
+      { error: "service_ids required" },
+      { status: 400 },
+    );
   }
 
+  const { data: svcRows } = await sb
+    .from("salon_services")
+    .select(
+      "id, name, price, gst_rate_bps, salon_service_categories!category_id(sac_code)",
+    )
+    .in("id", service_ids)
+    .eq("tenant_id", tid);
+
+  if (!svcRows || svcRows.length === 0) {
+    return NextResponse.json(
+      { error: "No valid services found" },
+      { status: 400 },
+    );
+  }
+
+  const svcMap = new Map(
+    svcRows.map((s) => [
+      s.id as string,
+      {
+        name: s.name as string,
+        price: s.price as number,
+        gst_rate_bps: s.gst_rate_bps as number,
+        sac_code:
+          (
+            (s.salon_service_categories as unknown) as {
+              sac_code: string;
+            } | null
+          )?.sac_code ?? "999729",
+      },
+    ]),
+  );
+
+  let subtotal = 0;
+  const lineItems: {
+    service_id: string;
+    description: string;
+    hsn_sac: string;
+    quantity: number;
+    unit_price: number;
+    line_discount: number;
+    total: number;
+    gst_rate_bps: number;
+    cgst: number;
+    sgst: number;
+  }[] = [];
+
+  for (const sid of service_ids) {
+    const svc = svcMap.get(sid);
+    if (!svc) continue;
+    const lineTotal = svc.price;
+    subtotal += lineTotal;
+    lineItems.push({
+      service_id: sid,
+      description: svc.name,
+      hsn_sac: svc.sac_code,
+      quantity: 1,
+      unit_price: svc.price,
+      line_discount: 0,
+      total: lineTotal,
+      gst_rate_bps: svc.gst_rate_bps,
+      cgst: 0,
+      sgst: 0,
+    });
+  }
+
+  const discountedSubtotal = Math.max(0, subtotal - discount);
+
+  let totalCgst = 0;
+  let totalSgst = 0;
+
+  if (firm.is_gst_registered && discountedSubtotal > 0) {
+    const discountRatio = subtotal > 0 ? discountedSubtotal / subtotal : 0;
+    for (const line of lineItems) {
+      const taxableValue = Math.round(line.total * discountRatio);
+      const halfRate = line.gst_rate_bps / 2 / 10000;
+      line.cgst = Math.round(taxableValue * halfRate);
+      line.sgst = Math.round(taxableValue * halfRate);
+      totalCgst += line.cgst;
+      totalSgst += line.sgst;
+    }
+  }
+
+  const taxAmount = totalCgst + totalSgst;
   const total = discountedSubtotal + taxAmount;
 
-  const { data: lastInvoice } = await sb
-    .from("salon_invoices")
-    .select("invoice_number")
-    .eq("firm_id", firm_id)
-    .eq("tenant_id", tid)
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  let seq = 1;
-  if (lastInvoice) {
-    const parts = lastInvoice.invoice_number.split("-");
-    const lastSeq = parseInt(parts[parts.length - 1], 10);
-    if (!isNaN(lastSeq)) seq = lastSeq + 1;
-  }
-
   const fy = getFiscalYear();
+  const { data: seqResult } = await sb.rpc("salon_next_invoice_seq", {
+    p_tenant: tid,
+    p_firm: firm_id,
+    p_fy: fy,
+  });
+  const seq = typeof seqResult === "number" ? seqResult : 1;
   const invoiceNumber = `${firm.invoice_prefix}-${fy}-${String(seq).padStart(4, "0")}`;
-  const invoiceId = uid("inv");
 
+  const invoiceId = uid("inv");
   const paymentStatus = payment_method ? "paid" : "pending";
   const paidAt = payment_method ? new Date().toISOString() : null;
 
-  await sb.from("salon_invoices").insert({
+  const { error: insertErr } = await sb.from("salon_invoices").insert({
     id: invoiceId,
     tenant_id: tid,
     invoice_number: invoiceNumber,
@@ -139,30 +214,40 @@ export async function POST(req: NextRequest) {
     branch_id,
     subtotal,
     discount,
-    tax_rate: taxRate,
-    cgst,
-    sgst,
+    tax_rate: 0,
+    cgst: totalCgst,
+    sgst: totalSgst,
     tax_amount: taxAmount,
     total,
     payment_method: payment_method || null,
     payment_status: paymentStatus,
     paid_at: paidAt,
+    idempotency_key: idempotency_key || null,
   });
 
-  for (const item of items) {
-    const itemTotal = item.unit_price * item.quantity - item.discount;
-    await sb.from("salon_invoice_items").insert({
-      id: uid("ii"),
-      tenant_id: tid,
-      invoice_id: invoiceId,
-      description: item.description,
-      hsn_sac: item.hsn_sac || "996311",
-      quantity: item.quantity,
-      unit_price: item.unit_price,
-      discount: item.discount,
-      total: itemTotal,
-    });
+  if (insertErr) {
+    return NextResponse.json(
+      { error: insertErr.message },
+      { status: 500 },
+    );
   }
+
+  const itemInserts = lineItems.map((line) => ({
+    id: uid("ii"),
+    tenant_id: tid,
+    invoice_id: invoiceId,
+    service_id: line.service_id,
+    description: line.description,
+    hsn_sac: line.hsn_sac,
+    quantity: line.quantity,
+    unit_price: line.unit_price,
+    discount: line.line_discount,
+    total: line.total,
+    gst_rate_bps: line.gst_rate_bps,
+    cgst: line.cgst,
+    sgst: line.sgst,
+  }));
+  await sb.from("salon_invoice_items").insert(itemInserts);
 
   if (appointment_id) {
     await sb
@@ -176,6 +261,9 @@ export async function POST(req: NextRequest) {
     invoice_number: invoiceNumber,
     total,
     is_gst_registered: firm.is_gst_registered,
+    cgst: totalCgst,
+    sgst: totalSgst,
+    items: lineItems,
   });
 }
 

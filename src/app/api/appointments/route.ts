@@ -98,6 +98,16 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const { data: staff } = await sb
+    .from("salon_staff")
+    .select("firm_id, branch_id")
+    .eq("id", body.staff_id)
+    .eq("tenant_id", tid)
+    .single();
+
+  const firmId = staff?.firm_id ?? null;
+  const branchId = body.branch_id || staff?.branch_id || null;
+
   const id = uid("appt");
 
   await sb.from("salon_appointments").insert({
@@ -105,8 +115,8 @@ export async function POST(req: NextRequest) {
     tenant_id: tid,
     client_id: body.client_id,
     staff_id: body.staff_id,
-    branch_id: body.branch_id || null,
-    firm_id: body.firm_id || null,
+    branch_id: branchId,
+    firm_id: firmId,
     date: body.date,
     start_time: body.start_time,
     end_time: body.end_time,
