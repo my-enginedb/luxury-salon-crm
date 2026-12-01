@@ -3,10 +3,10 @@ import { Suspense } from "react";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Cormorant_Garamond } from "next/font/google";
 import "./globals.css";
-import { Sidebar } from "@/components/layout/sidebar";
-import { TopBar } from "@/components/layout/top-bar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { BranchProvider } from "@/components/providers/branch-provider";
+import { SidebarProvider } from "@/components/providers/sidebar-provider";
+import { Shell } from "@/components/layout/shell";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -41,15 +41,13 @@ export default function RootLayout({
     >
       <body className="min-h-full font-sans antialiased">
         <TooltipProvider>
-          <Sidebar />
-          <div className="ml-[200px] min-h-screen">
-            <TopBar />
-            <main className="p-6">
+          <SidebarProvider>
+            <Shell>
               <Suspense>
                 <BranchProvider>{children}</BranchProvider>
               </Suspense>
-            </main>
-          </div>
+            </Shell>
+          </SidebarProvider>
         </TooltipProvider>
       </body>
     </html>
