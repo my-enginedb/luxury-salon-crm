@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import getDb from "@/lib/db";
+import { getSupabase, tenantId } from "@/lib/supabase";
 
 export async function GET(req: NextRequest) {
   const sp = req.nextUrl.searchParams;
@@ -15,22 +15,18 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  const db = getDb();
+  const sb = getSupabase();
+  const tid = tenantId();
 
-  const clash = db
-    .prepare(
-      `SELECT id, client_id, start_time, end_time, status
-       FROM appointments
-       WHERE staff_id = ? AND date = ? AND status NOT IN ('cancelled')
-         AND start_time < ? AND end_time > ?`,
-    )
-    .all(staffId, date, endTime, startTime) as Array<{
-    id: string;
-    client_id: string;
-    start_time: string;
-    end_time: string;
-    status: string;
-  }>;
+  const { data: clashes } = await sb
+    .from("salon_appointments")
+    .select("id, client_id, start_time, end_time, status")
+    .eq("tenant_id", tid)
+    .eq("staff_id", staffId)
+    .eq("date", date)
+    .neq("status", "cancelled")
+    .lt("start_time", endTime)
+    .gt("end_time", startTime);
 
-  return NextResponse.json({ clashes: clash });
+  return NextResponse.json({ clashes: clashes ?? [] });
 }

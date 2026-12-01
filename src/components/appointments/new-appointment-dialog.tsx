@@ -10,13 +10,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { X, AlertTriangle, Check } from "lucide-react";
 import type { Staff, Service } from "@/lib/types";
 import { formatPaise } from "@/lib/types";
@@ -336,21 +329,18 @@ export function NewAppointmentDialog({
           {/* Staff */}
           <div className="space-y-2">
             <Label>Staff</Label>
-            <Select
+            <select
               value={selectedStaff}
-              onValueChange={(v) => setSelectedStaff(v ?? "")}
+              onChange={(e) => setSelectedStaff(e.target.value)}
+              className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-500"
             >
-              <SelectTrigger>
-                <SelectValue placeholder="Select staff" />
-              </SelectTrigger>
-              <SelectContent>
-                {staff.map((s) => (
-                  <SelectItem key={s.id} value={s.id}>
-                    {s.name} - {s.role}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              <option value="">Select staff</option>
+              {staff.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name} &mdash; {s.role}
+                </option>
+              ))}
+            </select>
             {errors.staff && (
               <p className="text-sm text-red-600">{errors.staff}</p>
             )}

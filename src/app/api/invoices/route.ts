@@ -1,64 +1,56 @@
 import { NextRequest, NextResponse } from "next/server";
-import getDb from "@/lib/db";
+import { getSupabase, tenantId, uid } from "@/lib/supabase";
 
 export async function GET(req: NextRequest) {
-  const db = getDb();
-  const { searchParams } = new URL(req.url);
-  const branch = searchParams.get("branch");
-  const firm = searchParams.get("firm");
-  const status = searchParams.get("payment_status");
-  const dateFrom = searchParams.get("from");
-  const dateTo = searchParams.get("to");
+  const sb = getSupabase();
+  const tid = tenantId();
+  const sp = req.nextUrl.searchParams;
+  const branch = sp.get("branch");
+  const firm = sp.get("firm");
+  const status = sp.get("payment_status");
+  const dateFrom = sp.get("from");
+  const dateTo = sp.get("to");
 
-  let where = "WHERE 1=1";
-  const params: string[] = [];
+  let query = sb
+    .from("salon_invoices_full")
+    .select("*")
+    .eq("tenant_id", tid);
 
-  if (branch) {
-    where += " AND i.branch_id = ?";
-    params.push(branch);
-  }
-  if (firm) {
-    where += " AND i.firm_id = ?";
-    params.push(firm);
-  }
-  if (status) {
-    where += " AND i.payment_status = ?";
-    params.push(status);
-  }
-  if (dateFrom) {
-    where += " AND i.created_at >= ?";
-    params.push(dateFrom);
-  }
-  if (dateTo) {
-    where += " AND i.created_at <= ?";
-    params.push(dateTo + "T23:59:59");
-  }
+  if (branch) query = query.eq("branch_id", branch);
+  if (firm) query = query.eq("firm_id", firm);
+  if (status) query = query.eq("payment_status", status);
+  if (dateFrom) query = query.gte("created_at", dateFrom);
+  if (dateTo) query = query.lte("created_at", dateTo + "T23:59:59");
 
-  const invoices = db
-    .prepare(
-      `SELECT i.*, c.name AS client_name, c.phone AS client_phone,
-              f.name AS firm_name, f.is_gst_registered, f.gstin, f.invoice_prefix,
-              b.name AS branch_name
-       FROM invoices i
-       JOIN clients c ON c.id = i.client_id
-       JOIN firms f ON f.id = i.firm_id
-       JOIN branches b ON b.id = i.branch_id
-       ${where}
-       ORDER BY i.created_at DESC`
-    )
-    .all(...params);
+  const { data: invoices } = await query.order("created_at", {
+    ascending: false,
+  });
 
-  for (const inv of invoices as Record<string, unknown>[]) {
-    inv.items = db
-      .prepare("SELECT * FROM invoice_items WHERE invoice_id = ?")
-      .all(inv.id);
+  const invIds = (invoices ?? []).map((i) => i.id as string);
+  if (invIds.length > 0) {
+    const { data: items } = await sb
+      .from("salon_invoice_items")
+      .select("*")
+      .in("invoice_id", invIds);
+
+    const itemMap = new Map<string, Record<string, unknown>[]>();
+    for (const item of items ?? []) {
+      const iId = item.invoice_id as string;
+      if (!itemMap.has(iId)) itemMap.set(iId, []);
+      itemMap.get(iId)!.push(item);
+    }
+    for (const inv of invoices ?? []) {
+      (inv as Record<string, unknown>).items =
+        itemMap.get(inv.id as string) ?? [];
+    }
   }
 
-  return NextResponse.json(invoices);
+  return NextResponse.json(invoices ?? []);
 }
 
 export async function POST(req: NextRequest) {
-  const db = getDb();
+  const sb = getSupabase();
+  const tid = tenantId();
   const body = await req.json();
   const {
     appointment_id,
@@ -73,17 +65,23 @@ export async function POST(req: NextRequest) {
     client_id: string;
     firm_id: string;
     branch_id: string;
-    items: { service_id: string; description: string; hsn_sac?: string; quantity: number; unit_price: number; discount: number }[];
+    items: {
+      service_id: string;
+      description: string;
+      hsn_sac?: string;
+      quantity: number;
+      unit_price: number;
+      discount: number;
+    }[];
     discount?: number;
     payment_method?: string;
   };
 
-  const firm = db.prepare("SELECT * FROM firms WHERE id = ?").get(firm_id) as {
-    id: string;
-    is_gst_registered: number;
-    invoice_prefix: string;
-    gstin: string | null;
-  } | undefined;
+  const { data: firm } = await sb
+    .from("salon_firms")
+    .select("id, is_gst_registered, invoice_prefix, gstin")
+    .eq("id", firm_id)
+    .single();
 
   if (!firm) {
     return NextResponse.json({ error: "Firm not found" }, { status: 400 });
@@ -91,7 +89,7 @@ export async function POST(req: NextRequest) {
 
   const subtotal = items.reduce(
     (sum, it) => sum + it.unit_price * it.quantity - it.discount,
-    0
+    0,
   );
   const discountedSubtotal = subtotal - discount;
 
@@ -108,11 +106,14 @@ export async function POST(req: NextRequest) {
 
   const total = discountedSubtotal + taxAmount;
 
-  const lastInvoice = db
-    .prepare(
-      "SELECT invoice_number FROM invoices WHERE firm_id = ? ORDER BY created_at DESC LIMIT 1"
-    )
-    .get(firm_id) as { invoice_number: string } | undefined;
+  const { data: lastInvoice } = await sb
+    .from("salon_invoices")
+    .select("invoice_number")
+    .eq("firm_id", firm_id)
+    .eq("tenant_id", tid)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
 
   let seq = 1;
   if (lastInvoice) {
@@ -123,60 +124,51 @@ export async function POST(req: NextRequest) {
 
   const fy = getFiscalYear();
   const invoiceNumber = `${firm.invoice_prefix}-${fy}-${String(seq).padStart(4, "0")}`;
-  const invoiceId = uid();
-
-  const insert = db.prepare(
-    `INSERT INTO invoices (id, invoice_number, appointment_id, client_id, firm_id, branch_id,
-     subtotal, discount, tax_rate, cgst, sgst, tax_amount, total,
-     payment_method, payment_status, paid_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  );
+  const invoiceId = uid("inv");
 
   const paymentStatus = payment_method ? "paid" : "pending";
   const paidAt = payment_method ? new Date().toISOString() : null;
 
-  insert.run(
-    invoiceId,
-    invoiceNumber,
-    appointment_id || null,
+  await sb.from("salon_invoices").insert({
+    id: invoiceId,
+    tenant_id: tid,
+    invoice_number: invoiceNumber,
+    appointment_id: appointment_id || null,
     client_id,
     firm_id,
     branch_id,
     subtotal,
     discount,
-    taxRate,
+    tax_rate: taxRate,
     cgst,
     sgst,
-    taxAmount,
+    tax_amount: taxAmount,
     total,
-    payment_method || null,
-    paymentStatus,
-    paidAt
-  );
-
-  const insertItem = db.prepare(
-    `INSERT INTO invoice_items (id, invoice_id, description, hsn_sac, quantity, unit_price, discount, total)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-  );
+    payment_method: payment_method || null,
+    payment_status: paymentStatus,
+    paid_at: paidAt,
+  });
 
   for (const item of items) {
     const itemTotal = item.unit_price * item.quantity - item.discount;
-    insertItem.run(
-      uid(),
-      invoiceId,
-      item.description,
-      item.hsn_sac || "996311",
-      item.quantity,
-      item.unit_price,
-      item.discount,
-      itemTotal
-    );
+    await sb.from("salon_invoice_items").insert({
+      id: uid("ii"),
+      tenant_id: tid,
+      invoice_id: invoiceId,
+      description: item.description,
+      hsn_sac: item.hsn_sac || "996311",
+      quantity: item.quantity,
+      unit_price: item.unit_price,
+      discount: item.discount,
+      total: itemTotal,
+    });
   }
 
   if (appointment_id) {
-    db.prepare("UPDATE appointments SET status = 'completed' WHERE id = ?").run(
-      appointment_id
-    );
+    await sb
+      .from("salon_appointments")
+      .update({ status: "completed", updated_at: new Date().toISOString() })
+      .eq("id", appointment_id);
   }
 
   return NextResponse.json({
@@ -185,10 +177,6 @@ export async function POST(req: NextRequest) {
     total,
     is_gst_registered: firm.is_gst_registered,
   });
-}
-
-function uid() {
-  return Math.random().toString(36).slice(2, 11) + Date.now().toString(36);
 }
 
 function getFiscalYear(): string {

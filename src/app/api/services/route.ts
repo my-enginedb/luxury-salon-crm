@@ -1,28 +1,40 @@
 import { NextRequest, NextResponse } from "next/server";
-import getDb from "@/lib/db";
-import { seedDatabase } from "@/lib/seed";
+import { getSupabase, tenantId, uid } from "@/lib/supabase";
 
 export async function GET() {
-  const db = getDb();
-  seedDatabase(db);
-  const services = db
-    .prepare(
-      `SELECT s.*, sc.name as category_name
-       FROM services s
-       JOIN service_categories sc ON s.category_id = sc.id
-       WHERE s.is_active = 1
-       ORDER BY sc.name, s.name`
-    )
-    .all();
+  const sb = getSupabase();
+  const tid = tenantId();
+
+  const { data } = await sb
+    .from("salon_services")
+    .select("*, salon_service_categories!category_id(name)")
+    .eq("tenant_id", tid)
+    .eq("is_active", 1)
+    .order("name");
+
+  const services = (data ?? []).map((s) => ({
+    ...s,
+    category_name: (s.salon_service_categories as { name: string } | null)?.name ?? "",
+    salon_service_categories: undefined,
+  }));
+
   return NextResponse.json(services);
 }
 
 export async function POST(req: NextRequest) {
-  const db = getDb();
+  const sb = getSupabase();
+  const tid = tenantId();
   const body = await req.json();
-  const id = Math.random().toString(36).slice(2, 11) + Date.now().toString(36);
-  db.prepare(
-    "INSERT INTO services (id, name, duration, price, category_id) VALUES (?, ?, ?, ?, ?)"
-  ).run(id, body.name, body.duration, body.price, body.category_id);
+  const id = uid("svc");
+
+  await sb.from("salon_services").insert({
+    id,
+    tenant_id: tid,
+    name: body.name,
+    duration: body.duration,
+    price: body.price,
+    category_id: body.category_id,
+  });
+
   return NextResponse.json({ id }, { status: 201 });
 }

@@ -1,41 +1,53 @@
 import { NextRequest, NextResponse } from "next/server";
-import getDb from "@/lib/db";
-import { seedDatabase } from "@/lib/seed";
+import { getSupabase, tenantId, uid } from "@/lib/supabase";
 
 export async function GET(req: NextRequest) {
-  const db = getDb();
-  seedDatabase(db);
+  const sb = getSupabase();
+  const tid = tenantId();
   const branch = req.nextUrl.searchParams.get("branch");
   const serviceOnly = req.nextUrl.searchParams.get("service_only");
 
-  let query = "SELECT * FROM staff WHERE is_active = 1";
-  const params: string[] = [];
+  let query = sb
+    .from("salon_staff")
+    .select("*")
+    .eq("tenant_id", tid)
+    .eq("is_active", 1);
 
-  if (branch) {
-    query += " AND branch_id = ?";
-    params.push(branch);
-  }
+  if (branch) query = query.eq("branch_id", branch);
   if (serviceOnly === "true") {
-    query += " AND role NOT IN ('Receptionist', 'Accountant', 'Office Assistant', 'Driver')";
+    query = query.not("role", "in", "(Receptionist,Accountant,Office Assistant,Driver)");
   }
 
-  query += " ORDER BY first_name";
-  const staff = db.prepare(query).all(...params);
-  return NextResponse.json(staff);
+  const { data } = await query.order("first_name");
+  return NextResponse.json(data ?? []);
 }
 
 export async function POST(req: NextRequest) {
-  const db = getDb();
+  const sb = getSupabase();
+  const tid = tenantId();
   const body = await req.json();
-  const id = `staff_${body.first_name?.toLowerCase() || "new"}_${Date.now().toString(36)}`;
-  db.prepare(
-    `INSERT INTO staff (id, title, first_name, last_name, role, designation, firm_id, branch_id, color, commission_pct, basic_salary)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(
-    id, body.title || null, body.first_name, body.last_name, body.role,
-    body.designation || body.role, body.firm_id || null, body.branch_id || null,
-    body.color || "#D4A574", body.commission_pct || 0, body.basic_salary || 0
-  );
-  const staff = db.prepare("SELECT * FROM staff WHERE id = ?").get(id);
+  const id = uid("staff");
+
+  await sb.from("salon_staff").insert({
+    id,
+    tenant_id: tid,
+    title: body.title || null,
+    first_name: body.first_name,
+    last_name: body.last_name,
+    role: body.role,
+    designation: body.designation || body.role,
+    firm_id: body.firm_id || null,
+    branch_id: body.branch_id || null,
+    color: body.color || "#D4A574",
+    commission_pct: body.commission_pct || 0,
+    basic_salary: body.basic_salary || 0,
+  });
+
+  const { data: staff } = await sb
+    .from("salon_staff")
+    .select("*")
+    .eq("id", id)
+    .single();
+
   return NextResponse.json(staff, { status: 201 });
 }

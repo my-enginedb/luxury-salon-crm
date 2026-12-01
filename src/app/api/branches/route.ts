@@ -1,11 +1,17 @@
 import { NextResponse } from "next/server";
-import getDb from "@/lib/db";
-import { seedDatabase } from "@/lib/seed";
+import { getSupabase, tenantId } from "@/lib/supabase";
 
 export async function GET() {
-  const db = getDb();
-  seedDatabase(db);
-  const branches = db.prepare("SELECT * FROM branches ORDER BY name").all();
-  const firms = db.prepare("SELECT * FROM firms ORDER BY name").all();
-  return NextResponse.json({ branches, firms });
+  const sb = getSupabase();
+  const tid = tenantId();
+
+  const [branchRes, firmRes] = await Promise.all([
+    sb.from("salon_branches").select("*").eq("tenant_id", tid).order("name"),
+    sb.from("salon_firms").select("*").eq("tenant_id", tid).order("name"),
+  ]);
+
+  return NextResponse.json({
+    branches: branchRes.data ?? [],
+    firms: firmRes.data ?? [],
+  });
 }

@@ -1,43 +1,56 @@
 import { NextRequest, NextResponse } from "next/server";
-import getDb from "@/lib/db";
+import { getSupabase, tenantId } from "@/lib/supabase";
 
 export async function GET(req: NextRequest) {
-  const db = getDb();
-  const { searchParams } = new URL(req.url);
-  const branch = searchParams.get("branch");
+  const sb = getSupabase();
+  const tid = tenantId();
+  const branch = req.nextUrl.searchParams.get("branch");
 
-  let where = "WHERE a.status = 'completed' AND a.id NOT IN (SELECT appointment_id FROM invoices WHERE appointment_id IS NOT NULL)";
-  const params: string[] = [];
+  let query = sb
+    .from("salon_appointments_full")
+    .select("*")
+    .eq("tenant_id", tid)
+    .eq("status", "completed")
+    .eq("is_paid", 0);
 
-  if (branch) {
-    where += " AND a.branch_id = ?";
-    params.push(branch);
-  }
+  if (branch) query = query.eq("branch_id", branch);
 
-  const appointments = db
-    .prepare(
-      `SELECT a.*, c.name AS client_name, c.phone AS client_phone,
-              s.name AS staff_name, s.color AS staff_color,
-              f.name AS firm_name
-       FROM appointments a
-       JOIN clients c ON c.id = a.client_id
-       JOIN staff s ON s.id = a.staff_id
-       LEFT JOIN firms f ON f.id = a.firm_id
-       ${where}
-       ORDER BY a.date DESC, a.start_time DESC`
-    )
-    .all(...params);
+  const { data: appointments } = await query
+    .order("date", { ascending: false })
+    .order("start_time", { ascending: false });
 
-  for (const appt of appointments as Record<string, unknown>[]) {
-    appt.services = db
-      .prepare(
-        `SELECT sv.name, sv.price, asv.price AS charged_price
-         FROM appointment_services asv
-         JOIN services sv ON sv.id = asv.service_id
-         WHERE asv.appointment_id = ?`
+  const apptIds = (appointments ?? []).map((a) => a.id as string);
+
+  if (apptIds.length > 0) {
+    const { data: svcRows } = await sb
+      .from("salon_appointment_services")
+      .select(
+        "appointment_id, price, salon_services!service_id(name, price)",
       )
-      .all(appt.id);
+      .in("appointment_id", apptIds);
+
+    const svcMap = new Map<
+      string,
+      { name: string; price: number; charged_price: number }[]
+    >();
+    for (const row of svcRows ?? []) {
+      const aId = row.appointment_id as string;
+      if (!svcMap.has(aId)) svcMap.set(aId, []);
+      const svc = (row.salon_services as unknown) as {
+        name: string;
+        price: number;
+      } | null;
+      svcMap.get(aId)!.push({
+        name: svc?.name ?? "",
+        price: svc?.price ?? 0,
+        charged_price: row.price as number,
+      });
+    }
+    for (const a of appointments ?? []) {
+      (a as Record<string, unknown>).services =
+        svcMap.get(a.id as string) ?? [];
+    }
   }
 
-  return NextResponse.json(appointments);
+  return NextResponse.json(appointments ?? []);
 }
