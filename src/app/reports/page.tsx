@@ -22,15 +22,19 @@ import { formatPhone } from "@/lib/format";
 type Period = "today" | "7d" | "30d" | "90d" | "all";
 type ReportTab = "dashboard" | "commission" | "daily" | "clients";
 
+function todayIST(): string {
+  return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+}
+
 function periodDates(period: Period): { from: string; to: string } | null {
   if (period === "all") return null;
-  const now = new Date();
-  const to = now.toISOString().slice(0, 10);
+  const to = todayIST();
   const offset =
     period === "today" ? 0 : period === "7d" ? 6 : period === "30d" ? 29 : 89;
-  const from = new Date(now.getTime() - offset * 86_400_000)
-    .toISOString()
-    .slice(0, 10);
+  const [y, m, d] = to.split("-").map(Number);
+  const base = new Date(y, m - 1, d);
+  base.setDate(base.getDate() - offset);
+  const from = `${base.getFullYear()}-${String(base.getMonth() + 1).padStart(2, "0")}-${String(base.getDate()).padStart(2, "0")}`;
   return { from, to };
 }
 
@@ -118,7 +122,6 @@ export default function ReportsPage() {
   }, [selectedBranch, period]);
 
   useEffect(() => {
-    if (!selectedBranch) return;
     const p = buildParams();
     if (tab === "dashboard") {
       p.set("type", "dashboard");
@@ -161,6 +164,7 @@ export default function ReportsPage() {
             onChange={(e) => setSelectedBranch(e.target.value)}
             className="rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-500"
           >
+            <option value="">All Branches</option>
             {branches.map((b) => (
               <option key={b.id} value={b.id}>
                 {b.name}
