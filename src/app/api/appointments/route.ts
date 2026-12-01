@@ -73,23 +73,40 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const db = getDb();
   const body = await req.json();
+
+  if (!body.client_id || !body.staff_id || !body.date || !body.start_time || !body.end_time || !body.duration) {
+    return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
+  }
+
+  // Idempotent: if same client + staff + date + start_time exists (non-cancelled), return it
+  const existing = db
+    .prepare(
+      `SELECT id FROM appointments
+       WHERE client_id = ? AND staff_id = ? AND date = ? AND start_time = ? AND status != 'cancelled'`,
+    )
+    .get(body.client_id, body.staff_id, body.date, body.start_time) as { id: string } | undefined;
+
+  if (existing) {
+    return NextResponse.json({ id: existing.id, deduplicated: true }, { status: 200 });
+  }
+
   const id = Math.random().toString(36).slice(2, 11) + Date.now().toString(36);
 
   db.prepare(
     `INSERT INTO appointments (id, client_id, staff_id, branch_id, firm_id, date, start_time, end_time, duration, status, notes)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'upcoming', ?)`
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'upcoming', ?)`,
   ).run(
     id, body.client_id, body.staff_id,
     body.branch_id || null, body.firm_id || null,
     body.date, body.start_time, body.end_time, body.duration,
-    body.notes || null
+    body.notes || null,
   );
 
-  if (body.services && body.services.length > 0) {
+  if (Array.isArray(body.services) && body.services.length > 0) {
     const insertSvc = db.prepare(
-      "INSERT INTO appointment_services (id, appointment_id, service_id, price) VALUES (?, ?, ?, ?)"
+      "INSERT INTO appointment_services (id, appointment_id, service_id, price) VALUES (?, ?, ?, ?)",
     );
-    for (const svc of body.services) {
+    for (const svc of body.services as Array<{ id: string; price: number }>) {
       const svcId = Math.random().toString(36).slice(2, 11) + Date.now().toString(36);
       insertSvc.run(svcId, id, svc.id, svc.price);
     }
