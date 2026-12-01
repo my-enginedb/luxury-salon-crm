@@ -24,7 +24,7 @@ export default function SettingsPage() {
       {/* Branches */}
       <div className="mb-6 rounded-xl border border-border bg-card overflow-hidden">
         <div className="border-b border-border bg-muted/30 px-5 py-3 flex items-center gap-2">
-          <Building2 className="h-5 w-5 text-[#c8a45c]" />
+          <Building2 className="h-5 w-5 text-gold-700" />
           <h2 className="font-semibold">Branches</h2>
         </div>
         <div className="divide-y divide-border/40">
@@ -43,7 +43,7 @@ export default function SettingsPage() {
       {/* Firms */}
       <div className="mb-6 rounded-xl border border-border bg-card overflow-hidden">
         <div className="border-b border-border bg-muted/30 px-5 py-3 flex items-center gap-2">
-          <Users className="h-5 w-5 text-[#c8a45c]" />
+          <Users className="h-5 w-5 text-gold-700" />
           <h2 className="font-semibold">Firms</h2>
         </div>
         <table className="w-full">
@@ -77,7 +77,7 @@ export default function SettingsPage() {
       {/* Access Control */}
       <div className="rounded-xl border border-border bg-card overflow-hidden">
         <div className="border-b border-border bg-muted/30 px-5 py-3 flex items-center gap-2">
-          <Shield className="h-5 w-5 text-[#c8a45c]" />
+          <Shield className="h-5 w-5 text-gold-700" />
           <h2 className="font-semibold">Access Control</h2>
         </div>
         <div className="p-5 text-sm text-muted-foreground">

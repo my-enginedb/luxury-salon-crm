@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState } from "react";
 import { Plus, Phone, Building2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { Staff, Branch, Firm } from "@/lib/types";
@@ -12,33 +12,28 @@ export default function StaffPage() {
   const [firms, setFirms] = useState<Firm[]>([]);
   const [selectedBranch, setSelectedBranch] = useState<string>("");
 
-  const fetchBranches = useCallback(async () => {
-    const res = await fetch("/api/branches");
-    const data = await res.json();
-    setBranches(data.branches);
-    setFirms(data.firms);
-    if (data.branches.length > 0) setSelectedBranch(data.branches[0].id);
+  useEffect(() => {
+    fetch("/api/branches")
+      .then((r) => r.json())
+      .then((data: { branches: Branch[]; firms: Firm[] }) => {
+        setBranches(data.branches);
+        setFirms(data.firms);
+        if (data.branches.length > 0) setSelectedBranch(data.branches[0].id);
+      });
   }, []);
 
-  const fetchStaff = useCallback(async () => {
+  useEffect(() => {
     if (!selectedBranch) return;
-    const res = await fetch(`/api/staff?branch=${selectedBranch}`);
-    setStaff(await res.json());
+    fetch(`/api/staff?branch=${selectedBranch}`)
+      .then((r) => r.json())
+      .then(setStaff);
   }, [selectedBranch]);
-
-  useEffect(() => {
-    fetchBranches();
-  }, [fetchBranches]);
-
-  useEffect(() => {
-    fetchStaff();
-  }, [fetchStaff]);
 
   return (
     <div>
       <div className="mb-6 flex items-center justify-between">
         <h1 className="text-2xl font-bold">Staff & Roster</h1>
-        <Button className="bg-[#c8a45c] text-white hover:bg-[#a68940]">
+        <Button className="bg-gold-500 text-ink hover:bg-gold-500/90">
           <Plus className="mr-2 h-4 w-4" />
           Add Staff
         </Button>
@@ -49,7 +44,7 @@ export default function StaffPage() {
         <select
           value={selectedBranch}
           onChange={(e) => setSelectedBranch(e.target.value)}
-          className="rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#c8a45c]"
+          className="rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-gold-500"
         >
           {branches.map((b) => (
             <option key={b.id} value={b.id}>{b.name}</option>
@@ -63,7 +58,7 @@ export default function StaffPage() {
           <div key={s.id} className="rounded-xl border border-border bg-card p-5 hover:shadow-md transition-shadow">
             <div className="mb-4 flex items-center gap-3">
               <div
-                className="flex h-12 w-12 items-center justify-center rounded-full text-white text-lg font-bold"
+                className="flex h-12 w-12 items-center justify-center rounded-full text-ink text-lg font-bold"
                 style={{ backgroundColor: s.color }}
               >
                 {s.first_name[0]}
@@ -94,7 +89,7 @@ export default function StaffPage() {
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-muted-foreground">Basic Salary</span>
-                <span className="font-medium text-[#c8a45c]">{formatPaise(s.basic_salary)}</span>
+                <span className="font-medium text-gold-700">{formatPaise(s.basic_salary)}</span>
               </div>
             </div>
 

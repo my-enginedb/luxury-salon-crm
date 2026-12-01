@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState } from "react";
 import { Plus, Search, Phone, Mail, User } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,16 +15,14 @@ export default function ClientsPage() {
   const [newEmail, setNewEmail] = useState("");
   const [newGender, setNewGender] = useState("");
   const [saving, setSaving] = useState(false);
-
-  const fetchClients = useCallback(async () => {
-    const q = search ? `?q=${encodeURIComponent(search)}` : "";
-    const res = await fetch(`/api/clients${q}`);
-    setClients(await res.json());
-  }, [search]);
+  const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
-    fetchClients();
-  }, [fetchClients]);
+    const q = search ? `?q=${encodeURIComponent(search)}` : "";
+    fetch(`/api/clients${q}`)
+      .then((r) => r.json())
+      .then(setClients);
+  }, [search, refreshKey]);
 
   const handleAdd = async () => {
     if (!newName || !newPhone) return;
@@ -40,14 +38,14 @@ export default function ClientsPage() {
     setNewPhone("");
     setNewEmail("");
     setNewGender("");
-    fetchClients();
+    setRefreshKey((k) => k + 1);
   };
 
   return (
     <div>
       <div className="mb-6 flex items-center justify-between">
         <h1 className="text-2xl font-bold">Clients</h1>
-        <Button onClick={() => setShowAdd(!showAdd)} className="bg-[#c8a45c] text-white hover:bg-[#a68940]">
+        <Button onClick={() => setShowAdd(!showAdd)} className="bg-gold-500 text-ink hover:bg-gold-500/90">
           <Plus className="mr-2 h-4 w-4" />
           Add Client
         </Button>
@@ -97,7 +95,7 @@ export default function ClientsPage() {
           </div>
           <div className="mt-4 flex justify-end gap-2">
             <Button variant="outline" onClick={() => setShowAdd(false)}>Cancel</Button>
-            <Button onClick={handleAdd} disabled={saving} className="bg-[#c8a45c] text-white hover:bg-[#a68940]">
+            <Button onClick={handleAdd} disabled={saving} className="bg-gold-500 text-ink hover:bg-gold-500/90">
               {saving ? "Saving..." : "Save Client"}
             </Button>
           </div>
@@ -120,7 +118,7 @@ export default function ClientsPage() {
               <tr key={c.id} className="border-b border-border/40 hover:bg-muted/30 transition-colors">
                 <td className="px-5 py-3">
                   <div className="flex items-center gap-3">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#c8a45c]/20 text-[#c8a45c]">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-full bg-gold-500/20 text-gold-700">
                       <User className="h-4 w-4" />
                     </div>
                     <span className="font-medium">{c.name}</span>

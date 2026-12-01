@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState } from "react";
 import {
   IndianRupee,
   BarChart3,
@@ -47,15 +47,12 @@ export default function ReportsPage() {
       });
   }, []);
 
-  const fetchReport = useCallback(async () => {
-    if (!selectedBranch) return;
-    const res = await fetch(`/api/reports?branch=${selectedBranch}`);
-    setData(await res.json());
-  }, [selectedBranch]);
-
   useEffect(() => {
-    fetchReport();
-  }, [fetchReport]);
+    if (!selectedBranch) return;
+    fetch(`/api/reports?branch=${selectedBranch}`)
+      .then((r) => r.json())
+      .then(setData);
+  }, [selectedBranch]);
 
   if (!data) {
     return (
@@ -92,7 +89,7 @@ export default function ReportsPage() {
         <select
           value={selectedBranch}
           onChange={(e) => setSelectedBranch(e.target.value)}
-          className="rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#c8a45c]"
+          className="rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-gold-500"
         >
           {branches.map((b) => (
             <option key={b.id} value={b.id}>
@@ -139,7 +136,7 @@ export default function ReportsPage() {
         {/* Revenue by Firm */}
         <div className="rounded-xl border border-border bg-card p-5">
           <h2 className="mb-4 font-semibold flex items-center gap-2">
-            <BarChart3 className="h-4 w-4 text-[#c8a45c]" />
+            <BarChart3 className="h-4 w-4 text-gold-700" />
             Revenue by Firm
           </h2>
           {data.revenueByFirm.length === 0 ? (
@@ -161,13 +158,13 @@ export default function ReportsPage() {
                         {f.is_gst_registered ? "GST" : "Non-GST"}
                       </span>
                     </div>
-                    <span className="font-semibold text-[#c8a45c]">
+                    <span className="font-semibold text-gold-700">
                       {formatPaise(f.total)}
                     </span>
                   </div>
                   <div className="mt-1 h-2 rounded-full bg-muted overflow-hidden">
                     <div
-                      className="h-full rounded-full bg-[#c8a45c]"
+                      className="h-full rounded-full bg-gold-500"
                       style={{
                         width: `${(f.total / data.revenue.total_revenue) * 100}%`,
                       }}
@@ -185,7 +182,7 @@ export default function ReportsPage() {
         {/* Top Services */}
         <div className="rounded-xl border border-border bg-card p-5">
           <h2 className="mb-4 font-semibold flex items-center gap-2">
-            <ArrowUpRight className="h-4 w-4 text-[#c8a45c]" />
+            <ArrowUpRight className="h-4 w-4 text-gold-700" />
             Top Services
           </h2>
           {data.topServices.length === 0 ? (
@@ -200,13 +197,13 @@ export default function ReportsPage() {
                   <div className="flex-1 min-w-0">
                     <div className="flex justify-between text-sm">
                       <span className="truncate font-medium">{s.service_name}</span>
-                      <span className="ml-2 font-semibold text-[#c8a45c]">
+                      <span className="ml-2 font-semibold text-gold-700">
                         {formatPaise(s.total_revenue)}
                       </span>
                     </div>
                     <div className="mt-1 h-1.5 rounded-full bg-muted overflow-hidden">
                       <div
-                        className="h-full rounded-full bg-gradient-to-r from-[#c8a45c] to-[#e8c97c]"
+                        className="h-full rounded-full bg-gradient-to-r from-gold-500 to-gold-light"
                         style={{
                           width: `${(s.total_revenue / maxServiceRevenue) * 100}%`,
                         }}
@@ -225,7 +222,7 @@ export default function ReportsPage() {
         {/* Staff Performance */}
         <div className="rounded-xl border border-border bg-card p-5">
           <h2 className="mb-4 font-semibold flex items-center gap-2">
-            <Users className="h-4 w-4 text-[#c8a45c]" />
+            <Users className="h-4 w-4 text-gold-700" />
             Staff Performance
           </h2>
           {data.staffPerformance.length === 0 ? (
@@ -235,7 +232,7 @@ export default function ReportsPage() {
               {data.staffPerformance.map((s) => (
                 <div key={s.staff_name} className="flex items-center gap-3">
                   <div
-                    className="flex h-8 w-8 items-center justify-center rounded-full text-white text-xs font-bold shrink-0"
+                    className="flex h-8 w-8 items-center justify-center rounded-full text-ink text-xs font-bold shrink-0"
                     style={{ backgroundColor: s.color }}
                   >
                     {s.staff_name[0]}
@@ -243,7 +240,7 @@ export default function ReportsPage() {
                   <div className="flex-1 min-w-0">
                     <div className="flex justify-between text-sm">
                       <span className="font-medium">{s.staff_name}</span>
-                      <span className="font-semibold text-[#c8a45c]">
+                      <span className="font-semibold text-gold-700">
                         {formatPaise(s.revenue_generated)}
                       </span>
                     </div>
@@ -269,7 +266,7 @@ export default function ReportsPage() {
         {/* Payment Breakdown */}
         <div className="rounded-xl border border-border bg-card p-5">
           <h2 className="mb-4 font-semibold flex items-center gap-2">
-            <CreditCard className="h-4 w-4 text-[#c8a45c]" />
+            <CreditCard className="h-4 w-4 text-gold-700" />
             Payment Methods
           </h2>
           {data.paymentBreakdown.length === 0 ? (
@@ -293,14 +290,14 @@ export default function ReportsPage() {
                         <span className="font-medium capitalize">
                           {p.payment_method || "Unknown"}
                         </span>
-                        <span className="font-semibold text-[#c8a45c]">
+                        <span className="font-semibold text-gold-700">
                           {formatPaise(p.total)}
                         </span>
                       </div>
                       <div className="mt-1 flex items-center gap-2">
                         <div className="h-1.5 flex-1 rounded-full bg-muted overflow-hidden">
                           <div
-                            className="h-full rounded-full bg-[#c8a45c]"
+                            className="h-full rounded-full bg-gold-500"
                             style={{ width: `${pct}%` }}
                           />
                         </div>
@@ -341,7 +338,7 @@ export default function ReportsPage() {
             </div>
             <div>
               <p className="text-sm text-muted-foreground">Total Tax</p>
-              <p className="text-lg font-bold text-[#c8a45c]">
+              <p className="text-lg font-bold text-gold-700">
                 {formatPaise(data.revenue.total_tax)}
               </p>
             </div>
@@ -371,7 +368,7 @@ function KPICard({
         {icon}
         <span className="text-sm font-medium">{label}</span>
       </div>
-      <p className={`mt-2 text-2xl font-bold ${accent ? "text-[#c8a45c]" : ""}`}>
+      <p className={`mt-2 text-2xl font-bold ${accent ? "text-gold-700" : ""}`}>
         {value}
       </p>
       <p className="mt-1 text-xs text-muted-foreground">{sub}</p>

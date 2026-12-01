@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState } from "react";
 import { Plus, Clock, IndianRupee } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,18 +16,17 @@ export default function ServicesPage() {
   const [newPrice, setNewPrice] = useState("");
   const [newCategory, setNewCategory] = useState("");
   const [saving, setSaving] = useState(false);
-
-  const fetchServices = useCallback(async () => {
-    const res = await fetch("/api/services");
-    const data = await res.json();
-    setServices(data);
-    const cats = [...new Map(data.map((s: Service) => [s.category_id, { id: s.category_id, name: s.category_name || "Uncategorized" }])).values()];
-    setCategories(cats as { id: string; name: string }[]);
-  }, []);
+  const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
-    fetchServices();
-  }, [fetchServices]);
+    fetch("/api/services")
+      .then((r) => r.json())
+      .then((data: Service[]) => {
+        setServices(data);
+        const cats = [...new Map(data.map((s) => [s.category_id, { id: s.category_id, name: s.category_name || "Uncategorized" }])).values()];
+        setCategories(cats as { id: string; name: string }[]);
+      });
+  }, [refreshKey]);
 
   const handleAdd = async () => {
     if (!newName || !newPrice || !newCategory) return;
@@ -48,7 +47,7 @@ export default function ServicesPage() {
     setNewDuration("30");
     setNewPrice("");
     setNewCategory("");
-    fetchServices();
+    setRefreshKey((k) => k + 1);
   };
 
   const grouped = categories.map((cat) => ({
@@ -60,7 +59,7 @@ export default function ServicesPage() {
     <div>
       <div className="mb-6 flex items-center justify-between">
         <h1 className="text-2xl font-bold">Services</h1>
-        <Button onClick={() => setShowAdd(!showAdd)} className="bg-[#c8a45c] text-white hover:bg-[#a68940]">
+        <Button onClick={() => setShowAdd(!showAdd)} className="bg-gold-500 text-ink hover:bg-gold-500/90">
           <Plus className="mr-2 h-4 w-4" />
           Add Service
         </Button>
@@ -98,7 +97,7 @@ export default function ServicesPage() {
           </div>
           <div className="mt-4 flex justify-end gap-2">
             <Button variant="outline" onClick={() => setShowAdd(false)}>Cancel</Button>
-            <Button onClick={handleAdd} disabled={saving} className="bg-[#c8a45c] text-white hover:bg-[#a68940]">
+            <Button onClick={handleAdd} disabled={saving} className="bg-gold-500 text-ink hover:bg-gold-500/90">
               {saving ? "Saving..." : "Save Service"}
             </Button>
           </div>
@@ -124,7 +123,7 @@ export default function ServicesPage() {
                       <Clock className="h-3.5 w-3.5" />
                       {s.duration} min
                     </div>
-                    <div className="flex items-center gap-1 text-sm font-semibold text-[#c8a45c]">
+                    <div className="flex items-center gap-1 text-sm font-semibold text-gold-700">
                       <IndianRupee className="h-3.5 w-3.5" />
                       {formatPaise(s.price)}
                     </div>

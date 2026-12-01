@@ -32,7 +32,7 @@ export function TopBar() {
             4
           </span>
         </button>
-        <button className="flex h-9 w-9 items-center justify-center rounded-full bg-[#c8a45c] text-white">
+        <button className="flex h-9 w-9 items-center justify-center rounded-full bg-gold-500 text-ink">
           <User className="h-5 w-5" />
         </button>
       </div>

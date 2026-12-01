@@ -51,13 +51,10 @@ export function NewAppointmentDialog({ open, onOpenChange, date, staff, branchId
   }, [open]);
 
   useEffect(() => {
-    if (clientSearch.length >= 2) {
-      fetch(`/api/clients?q=${encodeURIComponent(clientSearch)}`)
-        .then((r) => r.json())
-        .then(setClientResults);
-    } else {
-      setClientResults([]);
-    }
+    const promise = clientSearch.length >= 2
+      ? fetch(`/api/clients?q=${encodeURIComponent(clientSearch)}`).then((r) => r.json())
+      : Promise.resolve([] as { id: string; name: string; phone: string }[]);
+    promise.then(setClientResults);
   }, [clientSearch]);
 
   const selectedSvc = services.find((s) => s.id === selectedService);
@@ -173,7 +170,7 @@ export function NewAppointmentDialog({ open, onOpenChange, date, staff, branchId
                 </div>
               )}
               <button
-                className="text-sm text-[#c8a45c] hover:underline"
+                className="text-sm text-gold-700 hover:underline"
                 onClick={() => setIsNewClient(true)}
               >
                 + Add new client
@@ -193,7 +190,7 @@ export function NewAppointmentDialog({ open, onOpenChange, date, staff, branchId
                 onChange={(e) => setNewClientPhone(e.target.value)}
               />
               <button
-                className="text-sm text-[#c8a45c] hover:underline"
+                className="text-sm text-gold-700 hover:underline"
                 onClick={() => setIsNewClient(false)}
               >
                 Search existing client
@@ -204,7 +201,7 @@ export function NewAppointmentDialog({ open, onOpenChange, date, staff, branchId
           {/* Staff */}
           <div className="space-y-2">
             <Label>Staff</Label>
-            <Select value={selectedStaff} onValueChange={setSelectedStaff}>
+            <Select value={selectedStaff} onValueChange={(v) => setSelectedStaff(v ?? "")}>
               <SelectTrigger>
                 <SelectValue placeholder="Select staff" />
               </SelectTrigger>
@@ -221,7 +218,7 @@ export function NewAppointmentDialog({ open, onOpenChange, date, staff, branchId
           {/* Service */}
           <div className="space-y-2">
             <Label>Service</Label>
-            <Select value={selectedService} onValueChange={setSelectedService}>
+            <Select value={selectedService} onValueChange={(v) => setSelectedService(v ?? "")}>
               <SelectTrigger>
                 <SelectValue placeholder="Select service" />
               </SelectTrigger>
@@ -262,7 +259,7 @@ export function NewAppointmentDialog({ open, onOpenChange, date, staff, branchId
             <Button
               onClick={handleSubmit}
               disabled={saving || (!selectedClient && !isNewClient)}
-              className="bg-[#c8a45c] text-white hover:bg-[#a68940]"
+              className="bg-gold-500 text-ink hover:bg-gold-500/90"
             >
               {saving ? "Saving..." : "Book Appointment"}
             </Button>

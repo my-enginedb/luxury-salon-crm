@@ -8,7 +8,7 @@ export default function InventoryPage() {
       <h1 className="mb-6 text-2xl font-bold">Inventory</h1>
       <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
         <div className="flex items-start gap-4 rounded-xl border border-border bg-card p-5">
-          <Package className="h-8 w-8 text-[#c8a45c]" />
+          <Package className="h-8 w-8 text-gold-700" />
           <div>
             <h3 className="font-semibold">Stock Levels</h3>
             <p className="mt-1 text-sm text-muted-foreground">Track product inventory across branches</p>

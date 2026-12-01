@@ -31,28 +31,28 @@ export function Sidebar() {
   const pathname = usePathname();
 
   return (
-    <aside className="fixed left-0 top-0 z-40 flex h-screen w-[200px] flex-col bg-[#1a1a1a] text-[#e5e0d5]">
+    <aside className="fixed left-0 top-0 z-40 flex h-screen w-[200px] flex-col bg-sidebar text-sidebar-foreground">
       {/* Logo */}
-      <div className="flex flex-col items-center gap-1 border-b border-[#333] px-4 py-5">
+      <div className="flex flex-col items-center gap-1 border-b border-sidebar-border px-4 py-5">
         <div className="flex h-10 w-10 items-center justify-center">
           <svg viewBox="0 0 40 40" className="h-10 w-10">
             <path
               d="M20 4 C12 4 6 10 10 18 C12 22 16 24 20 28 C24 24 28 22 30 18 C34 10 28 4 20 4Z"
-              fill="#c8a45c"
+              className="fill-gold-500"
               opacity="0.9"
             />
             <path
               d="M20 8 C14 8 10 12 13 18 C14 20 17 22 20 25 C23 22 26 20 27 18 C30 12 26 8 20 8Z"
-              fill="#1a1a1a"
+              className="fill-sidebar"
             />
             <path
               d="M20 12 C16 12 14 14 16 18 C17 19 18 20 20 22 C22 20 23 19 24 18 C26 14 24 12 20 12Z"
-              fill="#c8a45c"
+              className="fill-gold-500"
             />
           </svg>
         </div>
-        <span className="text-lg font-bold tracking-wide text-white">Luxury Salon</span>
-        <span className="text-xs text-[#c8a45c]">Salon CRM</span>
+        <span className="text-lg font-bold tracking-wide text-sidebar-foreground">Luxury Salon</span>
+        <span className="text-xs text-gold-700">Salon CRM</span>
       </div>
 
       {/* Navigation */}
@@ -70,8 +70,8 @@ export function Sidebar() {
                   className={cn(
                     "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
                     isActive
-                      ? "bg-[#c8a45c] text-[#1a1a1a]"
-                      : "text-[#999] hover:bg-[#2a2a2a] hover:text-white"
+                      ? "bg-gold-500 text-sidebar"
+                      : "text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-foreground"
                   )}
                 >
                   <item.icon className="h-4.5 w-4.5" />
@@ -83,14 +83,14 @@ export function Sidebar() {
         </ul>
       </nav>
 
-      {/* Bottom decorative image placeholder */}
+      {/* Bottom decorative pattern */}
       <div className="relative h-32 overflow-hidden">
-        <div className="absolute inset-0 bg-gradient-to-t from-[#1a1a1a] via-[#1a1a1a]/80 to-transparent" />
+        <div className="absolute inset-0 bg-gradient-to-t from-sidebar via-sidebar/80 to-transparent" />
         <div
           className="absolute inset-0 opacity-30"
           style={{
             backgroundImage:
-              "linear-gradient(135deg, #c8a45c20 25%, transparent 25%, transparent 50%, #c8a45c20 50%, #c8a45c20 75%, transparent 75%)",
+              "linear-gradient(135deg, var(--gold-500, #c8a45c)20 25%, transparent 25%, transparent 50%, var(--gold-500, #c8a45c)20 50%, var(--gold-500, #c8a45c)20 75%, transparent 75%)",
             backgroundSize: "20px 20px",
           }}
         />

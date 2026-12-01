@@ -1,15 +1,12 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState } from "react";
 import {
   Receipt,
   CreditCard,
   FileText,
   CheckCircle2,
   IndianRupee,
-  Clock,
-  User,
-  Printer,
   X,
   Banknote,
   Smartphone,
@@ -73,33 +70,27 @@ export default function POSPage() {
   const [discount, setDiscount] = useState(0);
   const [paymentMethod, setPaymentMethod] = useState<string>("cash");
   const [loading, setLoading] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
     fetch("/api/branches")
       .then((r) => r.json())
-      .then((data) => {
+      .then((data: { branches: Branch[]; firms: Firm[] }) => {
         setBranches(data.branches);
         setFirms(data.firms);
         if (data.branches.length > 0) setSelectedBranch(data.branches[0].id);
       });
   }, []);
 
-  const fetchBillable = useCallback(async () => {
-    if (!selectedBranch) return;
-    const res = await fetch(`/api/appointments/billable?branch=${selectedBranch}`);
-    setBillable(await res.json());
-  }, [selectedBranch]);
-
-  const fetchInvoices = useCallback(async () => {
-    if (!selectedBranch) return;
-    const res = await fetch(`/api/invoices?branch=${selectedBranch}`);
-    setInvoices(await res.json());
-  }, [selectedBranch]);
-
   useEffect(() => {
-    fetchBillable();
-    fetchInvoices();
-  }, [fetchBillable, fetchInvoices]);
+    if (!selectedBranch) return;
+    fetch(`/api/appointments/billable?branch=${selectedBranch}`)
+      .then((r) => r.json())
+      .then(setBillable);
+    fetch(`/api/invoices?branch=${selectedBranch}`)
+      .then((r) => r.json())
+      .then(setInvoices);
+  }, [selectedBranch, refreshKey]);
 
   const generateBill = async () => {
     if (!billingAppt) return;
@@ -131,8 +122,7 @@ export default function POSPage() {
     if (res.ok) {
       setBillingAppt(null);
       setDiscount(0);
-      fetchBillable();
-      fetchInvoices();
+      setRefreshKey((k) => k + 1);
       setTab("history");
     }
     setLoading(false);
@@ -144,7 +134,7 @@ export default function POSPage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ payment_method: method }),
     });
-    fetchInvoices();
+    setRefreshKey((k) => k + 1);
     setViewInvoice(null);
   };
 
@@ -164,7 +154,7 @@ export default function POSPage() {
         <select
           value={selectedBranch}
           onChange={(e) => setSelectedBranch(e.target.value)}
-          className="rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#c8a45c]"
+          className="rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-gold-500"
         >
           {branches.map((b) => (
             <option key={b.id} value={b.id}>
@@ -180,7 +170,7 @@ export default function POSPage() {
           onClick={() => setTab("bill")}
           className={`flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-colors ${
             tab === "bill"
-              ? "bg-[#c8a45c] text-white shadow-sm"
+              ? "bg-gold-500 text-ink shadow-sm"
               : "text-muted-foreground hover:text-foreground"
           }`}
         >
@@ -191,7 +181,7 @@ export default function POSPage() {
           onClick={() => setTab("history")}
           className={`flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-colors ${
             tab === "history"
-              ? "bg-[#c8a45c] text-white shadow-sm"
+              ? "bg-gold-500 text-ink shadow-sm"
               : "text-muted-foreground hover:text-foreground"
           }`}
         >
@@ -217,7 +207,7 @@ export default function POSPage() {
                     key={appt.id}
                     className={`cursor-pointer rounded-xl border bg-card p-4 transition-all hover:shadow-md ${
                       billingAppt?.id === appt.id
-                        ? "border-[#c8a45c] ring-2 ring-[#c8a45c]/30"
+                        ? "border-gold-500 ring-2 ring-gold-500/30"
                         : "border-border"
                     }`}
                     onClick={() => {
@@ -228,7 +218,7 @@ export default function POSPage() {
                     <div className="flex items-start justify-between">
                       <div className="flex items-center gap-3">
                         <div
-                          className="flex h-10 w-10 items-center justify-center rounded-full text-white text-sm font-bold"
+                          className="flex h-10 w-10 items-center justify-center rounded-full text-ink text-sm font-bold"
                           style={{ backgroundColor: appt.staff_color }}
                         >
                           {appt.staff_name[0]}
@@ -241,7 +231,7 @@ export default function POSPage() {
                         </div>
                       </div>
                       <div className="text-right">
-                        <p className="font-bold text-[#c8a45c]">
+                        <p className="font-bold text-gold-700">
                           {formatPaise(
                             appt.services.reduce((s, sv) => s + sv.charged_price, 0)
                           )}
@@ -368,7 +358,7 @@ export default function POSPage() {
                     )}
                     <div className="flex justify-between text-lg font-bold border-t border-border pt-2 mt-2">
                       <span>Total</span>
-                      <span className="text-[#c8a45c]">{formatPaise(billingTotal)}</span>
+                      <span className="text-gold-700">{formatPaise(billingTotal)}</span>
                     </div>
                   </div>
 
@@ -386,7 +376,7 @@ export default function POSPage() {
                           onClick={() => setPaymentMethod(key)}
                           className={`flex flex-1 items-center justify-center gap-2 rounded-lg border px-3 py-2.5 text-sm font-medium transition-colors ${
                             paymentMethod === key
-                              ? "border-[#c8a45c] bg-[#c8a45c]/10 text-[#c8a45c]"
+                              ? "border-gold-500 bg-gold-500/10 text-gold-700"
                               : "border-border hover:bg-muted"
                           }`}
                         >
@@ -401,7 +391,7 @@ export default function POSPage() {
                   <Button
                     onClick={generateBill}
                     disabled={loading}
-                    className="w-full bg-[#c8a45c] text-white hover:bg-[#a68940] h-12 text-base"
+                    className="w-full bg-gold-500 text-ink hover:bg-gold-500/90 h-12 text-base"
                   >
                     <Receipt className="mr-2 h-5 w-5" />
                     {loading ? "Generating..." : "Generate Invoice & Collect Payment"}
@@ -483,7 +473,7 @@ export default function POSPage() {
                           {inv.is_gst_registered ? "Tax Invoice" : "Bill of Supply"}
                         </span>
                       </td>
-                      <td className="px-5 py-3 text-right font-semibold text-[#c8a45c]">
+                      <td className="px-5 py-3 text-right font-semibold text-gold-700">
                         {formatPaise(inv.total)}
                       </td>
                       <td className="px-5 py-3 text-sm capitalize">
@@ -620,7 +610,7 @@ export default function POSPage() {
                 ) : null}
                 <div className="flex justify-between text-lg font-bold border-t border-border pt-2 mt-2">
                   <span>Total</span>
-                  <span className="text-[#c8a45c]">
+                  <span className="text-gold-700">
                     {formatPaise(viewInvoice.total)}
                   </span>
                 </div>

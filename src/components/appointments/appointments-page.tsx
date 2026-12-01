@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState } from "react";
 import { format, addDays, subDays } from "date-fns";
 import {
   ChevronLeft,
@@ -24,7 +24,7 @@ const TIME_SLOTS = Array.from({ length: 24 }, (_, i) => {
 });
 
 export default function AppointmentsPage() {
-  const [date, setDate] = useState<Date | null>(null);
+  const [date, setDate] = useState<Date>(() => new Date());
   const [branches, setBranches] = useState<Branch[]>([]);
   const [selectedBranch, setSelectedBranch] = useState<string>("");
   const [staff, setStaff] = useState<Staff[]>([]);
@@ -32,38 +32,30 @@ export default function AppointmentsPage() {
   const [stats, setStats] = useState<DayStats>({ total: 0, completed: 0, in_service: 0, upcoming: 0, no_show: 0 });
   const [viewMode, setViewMode] = useState<"Day" | "Week" | "Staff" | "Room">("Day");
   const [showNewAppt, setShowNewAppt] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
 
-  useEffect(() => {
-    setDate(new Date());
-  }, []);
-
-  const dateStr = date ? format(date, "yyyy-MM-dd") : "";
+  const dateStr = format(date, "yyyy-MM-dd");
 
   useEffect(() => {
     fetch("/api/branches")
       .then((r) => r.json())
-      .then((data) => {
+      .then((data: { branches: Branch[] }) => {
         setBranches(data.branches);
         if (data.branches.length > 0) setSelectedBranch(data.branches[0].id);
       });
   }, []);
 
-  const fetchData = useCallback(async () => {
-    if (!selectedBranch || !dateStr) return;
-    const [staffRes, apptRes] = await Promise.all([
-      fetch(`/api/staff?branch=${selectedBranch}&service_only=true`),
-      fetch(`/api/appointments?date=${dateStr}&branch=${selectedBranch}`),
-    ]);
-    const staffData = await staffRes.json();
-    const apptData = await apptRes.json();
-    setStaff(staffData);
-    setAppointments(apptData.appointments);
-    setStats(apptData.stats);
-  }, [dateStr, selectedBranch]);
-
   useEffect(() => {
-    fetchData();
-  }, [fetchData]);
+    if (!selectedBranch || !dateStr) return;
+    Promise.all([
+      fetch(`/api/staff?branch=${selectedBranch}&service_only=true`).then((r) => r.json()),
+      fetch(`/api/appointments?date=${dateStr}&branch=${selectedBranch}`).then((r) => r.json()),
+    ]).then(([staffData, apptData]: [Staff[], { appointments: Appointment[]; stats: DayStats }]) => {
+      setStaff(staffData);
+      setAppointments(apptData.appointments);
+      setStats(apptData.stats);
+    });
+  }, [dateStr, selectedBranch, refreshKey]);
 
   const getStaffAppointments = (staffId: string) =>
     appointments.filter((a) => a.staff_id === staffId);
@@ -80,7 +72,7 @@ export default function AppointmentsPage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ status }),
     });
-    fetchData();
+    setRefreshKey((k) => k + 1);
   };
 
   const getStatusIcon = (status: string) => {
@@ -105,7 +97,7 @@ export default function AppointmentsPage() {
         <h1 className="text-2xl font-bold">Appointments</h1>
         <Button
           onClick={() => setShowNewAppt(true)}
-          className="bg-[#c8a45c] text-white hover:bg-[#a68940]"
+          className="bg-gold-500 text-ink hover:bg-gold-500/90"
         >
           <Plus className="mr-2 h-4 w-4" />
           New Appointment
@@ -118,7 +110,7 @@ export default function AppointmentsPage() {
           <select
             value={selectedBranch}
             onChange={(e) => setSelectedBranch(e.target.value)}
-            className="rounded-lg border border-border bg-card px-3 py-1.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#c8a45c]"
+            className="rounded-lg border border-border bg-card px-3 py-1.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-gold-500"
           >
             {branches.map((b) => (
               <option key={b.id} value={b.id}>{b.name}</option>
@@ -127,16 +119,16 @@ export default function AppointmentsPage() {
 
           <div className="flex items-center gap-3">
             <button
-              onClick={() => date && setDate(subDays(date, 1))}
+              onClick={() => setDate(subDays(date, 1))}
               className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-accent transition-colors"
             >
               <ChevronLeft className="h-5 w-5" />
             </button>
             <span className="text-lg font-semibold">
-              {date ? `Today, ${format(date, "EEE d MMM yyyy")}` : "Loading..."}
+              {`Today, ${format(date, "EEE d MMM yyyy")}`}
             </span>
             <button
-              onClick={() => date && setDate(addDays(date, 1))}
+              onClick={() => setDate(addDays(date, 1))}
               className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-accent transition-colors"
             >
               <ChevronRight className="h-5 w-5" />
@@ -152,7 +144,7 @@ export default function AppointmentsPage() {
               className={cn(
                 "rounded-md px-4 py-1.5 text-sm font-medium transition-colors",
                 viewMode === mode
-                  ? "bg-[#c8a45c] text-white shadow-sm"
+                  ? "bg-gold-500 text-ink shadow-sm"
                   : "text-muted-foreground hover:text-foreground"
               )}
             >
@@ -164,7 +156,7 @@ export default function AppointmentsPage() {
 
       {/* Stats Bar */}
       <div className="mb-6 grid grid-cols-5 gap-4">
-        <StatCard icon={<CalendarIcon className="h-5 w-5 text-[#c8a45c]" />} label="Bookings" value={stats.total} />
+        <StatCard icon={<CalendarIcon className="h-5 w-5 text-gold-700" />} label="Bookings" value={stats.total} />
         <StatCard icon={<CheckCircle2 className="h-5 w-5 text-green-600" />} label="Completed" value={stats.completed} />
         <StatCard icon={<Clock className="h-5 w-5 text-blue-600" />} label="In Service" value={stats.in_service} />
         <StatCard icon={<CalendarIcon className="h-5 w-5 text-amber-600" />} label="Upcoming" value={stats.upcoming} />
@@ -182,7 +174,7 @@ export default function AppointmentsPage() {
               className="flex flex-1 items-center gap-3 border-r border-border px-4 py-3 last:border-r-0"
             >
               <div
-                className="flex h-10 w-10 items-center justify-center rounded-full text-white text-sm font-bold"
+                className="flex h-10 w-10 items-center justify-center rounded-full text-ink text-sm font-bold"
                 style={{ backgroundColor: s.color }}
               >
                 {s.name[0]}
@@ -266,7 +258,7 @@ export default function AppointmentsPage() {
         date={dateStr}
         staff={staff}
         branchId={selectedBranch}
-        onCreated={fetchData}
+        onCreated={() => setRefreshKey((k) => k + 1)}
       />
     </div>
   );
