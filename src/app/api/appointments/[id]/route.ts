@@ -13,6 +13,13 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     );
   }
 
+  if (body.staff_id) {
+    db.prepare("UPDATE appointments SET staff_id = ?, updated_at = datetime('now') WHERE id = ?").run(
+      body.staff_id,
+      id
+    );
+  }
+
   return NextResponse.json({ ok: true });
 }
 

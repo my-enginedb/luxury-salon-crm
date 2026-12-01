@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import {
   Dialog,
   DialogContent,
@@ -19,8 +20,9 @@ import {
   IndianRupee,
   Calendar,
   StickyNote,
+  Pencil,
 } from "lucide-react";
-import type { Appointment } from "@/lib/types";
+import type { Appointment, Staff } from "@/lib/types";
 import { formatPaise } from "@/lib/types";
 import { formatPhone } from "@/lib/format";
 
@@ -29,6 +31,8 @@ interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onStatusChange: (id: string, status: string) => void;
+  staff?: Staff[];
+  onStaffChange?: (id: string, staffId: string) => void;
 }
 
 const STATUS_LABEL: Record<string, { label: string; color: string }> = {
@@ -44,6 +48,8 @@ export function AppointmentDetailDialog({
   open,
   onOpenChange,
   onStatusChange,
+  staff = [],
+  onStaffChange,
 }: Props) {
   if (!appointment) return null;
 
@@ -97,13 +103,16 @@ export function AppointmentDetailDialog({
 
           {/* Staff & Schedule */}
           <div className="grid grid-cols-2 gap-3">
-            <div className="rounded-lg border border-border px-3 py-2.5">
-              <div className="flex items-center gap-1.5">
-                <Scissors className="h-3.5 w-3.5 text-muted-foreground" />
-                <span className="text-xs text-muted-foreground">Stylist</span>
-              </div>
-              <p className="mt-1 font-semibold text-sm">{appt.staff_name}</p>
-            </div>
+            <StylistCell
+              appointment={appt}
+              staff={staff}
+              editable={
+                (appt.status === "upcoming" || appt.status === "in_progress") &&
+                staff.length > 1 &&
+                !!onStaffChange
+              }
+              onStaffChange={onStaffChange}
+            />
             <div className="rounded-lg border border-border px-3 py-2.5">
               <div className="flex items-center gap-1.5">
                 <Calendar className="h-3.5 w-3.5 text-muted-foreground" />
@@ -226,5 +235,76 @@ export function AppointmentDetailDialog({
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function StylistCell({
+  appointment,
+  staff,
+  editable,
+  onStaffChange,
+}: {
+  appointment: Appointment;
+  staff: Staff[];
+  editable: boolean;
+  onStaffChange?: (id: string, staffId: string) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+
+  if (editing && editable) {
+    return (
+      <div className="rounded-lg border border-gold-500 ring-1 ring-gold-500/40 px-3 py-2.5">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-1.5">
+            <Scissors className="h-3.5 w-3.5 text-muted-foreground" />
+            <span className="text-xs text-muted-foreground">Change Stylist</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setEditing(false)}
+            className="text-xs text-muted-foreground hover:text-foreground"
+          >
+            Cancel
+          </button>
+        </div>
+        <select
+          autoFocus
+          defaultValue={appointment.staff_id}
+          onChange={(e) => {
+            onStaffChange?.(appointment.id, e.target.value);
+            setEditing(false);
+          }}
+          className="mt-1 w-full rounded-md border border-input bg-background px-2 py-1 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-500"
+        >
+          {staff.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name} &mdash; {s.role}
+            </option>
+          ))}
+        </select>
+      </div>
+    );
+  }
+
+  return (
+    <div className="rounded-lg border border-border px-3 py-2.5">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-1.5">
+          <Scissors className="h-3.5 w-3.5 text-muted-foreground" />
+          <span className="text-xs text-muted-foreground">Stylist</span>
+        </div>
+        {editable && (
+          <button
+            type="button"
+            onClick={() => setEditing(true)}
+            className="text-muted-foreground hover:text-gold-700 transition-colors"
+            aria-label="Change stylist"
+          >
+            <Pencil className="h-3 w-3" />
+          </button>
+        )}
+      </div>
+      <p className="mt-1 font-semibold text-sm">{appointment.staff_name}</p>
+    </div>
   );
 }

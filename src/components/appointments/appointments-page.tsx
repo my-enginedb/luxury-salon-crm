@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { NewAppointmentDialog } from "@/components/appointments/new-appointment-dialog";
 import { AppointmentDetailDialog } from "@/components/appointments/appointment-detail-dialog";
+import { AppointmentListDialog } from "@/components/appointments/appointment-list-dialog";
 import { useBranch } from "@/components/providers/branch-provider";
 import type { Appointment, Staff, DayStats } from "@/lib/types";
 
@@ -50,6 +51,7 @@ export default function AppointmentsPage() {
   const [prefillTime, setPrefillTime] = useState<string | undefined>();
   const [nowMinutes, setNowMinutes] = useState(0);
   const [selectedAppt, setSelectedAppt] = useState<Appointment | null>(null);
+  const [listFilter, setListFilter] = useState<string | null>(null);
 
   useEffect(() => {
     Promise.resolve().then(() => {
@@ -83,6 +85,21 @@ export default function AppointmentsPage() {
     return () => clearInterval(id);
   }, [showNowLine]);
 
+  const listAppointments =
+    listFilter === "all"
+      ? appointments
+      : listFilter
+        ? appointments.filter((a) => a.status === listFilter)
+        : [];
+
+  const listTitle: Record<string, string> = {
+    all: "All Bookings",
+    completed: "Completed",
+    in_progress: "In Service",
+    upcoming: "Upcoming",
+    no_show: "No Show",
+  };
+
   const getStaffAppointments = (staffId: string) =>
     appointments.filter((a) => a.staff_id === staffId);
 
@@ -100,6 +117,16 @@ export default function AppointmentsPage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ status }),
     });
+    setRefreshKey((k) => k + 1);
+  };
+
+  const updateStaff = async (id: string, staffId: string) => {
+    await fetch(`/api/appointments/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ staff_id: staffId }),
+    });
+    setSelectedAppt(null);
     setRefreshKey((k) => k + 1);
   };
 
@@ -201,136 +228,129 @@ export default function AppointmentsPage() {
 
       {/* Stats Bar */}
       <div className="mb-6 grid grid-cols-5 gap-4">
-        <StatCard icon={<CalendarIcon className="h-5 w-5 text-gold-700" />} label="Bookings" value={stats.total} />
-        <StatCard icon={<CheckCircle2 className="h-5 w-5 text-green-600" />} label="Completed" value={stats.completed} />
-        <StatCard icon={<Clock className="h-5 w-5 text-blue-600" />} label="In Service" value={stats.in_service} />
-        <StatCard icon={<CalendarIcon className="h-5 w-5 text-amber-600" />} label="Upcoming" value={stats.upcoming} />
-        <StatCard icon={<XCircle className="h-5 w-5 text-red-600" />} label="No Show" value={stats.no_show} />
+        <StatCard icon={<CalendarIcon className="h-5 w-5 text-gold-700" />} label="Bookings" value={stats.total} onClick={() => setListFilter("all")} />
+        <StatCard icon={<CheckCircle2 className="h-5 w-5 text-green-600" />} label="Completed" value={stats.completed} onClick={() => setListFilter("completed")} />
+        <StatCard icon={<Clock className="h-5 w-5 text-blue-600" />} label="In Service" value={stats.in_service} onClick={() => setListFilter("in_progress")} />
+        <StatCard icon={<CalendarIcon className="h-5 w-5 text-amber-600" />} label="Upcoming" value={stats.upcoming} onClick={() => setListFilter("upcoming")} />
+        <StatCard icon={<XCircle className="h-5 w-5 text-red-600" />} label="No Show" value={stats.no_show} onClick={() => setListFilter("no_show")} />
       </div>
 
       {/* Day View Grid — CSS Grid */}
       <div className="rounded-xl border border-border bg-card overflow-hidden">
         <div
-          className="grid overflow-y-auto"
-          style={{
-            maxHeight: "calc(100vh - 380px)",
-            gridTemplateColumns: `5rem repeat(${staffCount}, minmax(140px, 1fr))`,
-          }}
+          className="overflow-y-auto overflow-x-auto"
+          style={{ maxHeight: "calc(100vh - 380px)" }}
         >
-          {/* Corner cell (sticky top-left) */}
-          <div className="sticky top-0 left-0 z-30 border-b border-r border-border bg-card" />
+          <div
+            className="grid"
+            style={{
+              gridTemplateColumns: `5rem repeat(${staffCount}, minmax(140px, 1fr))`,
+              gridTemplateRows: `auto ${SLOT_COUNT * SLOT_H}px`,
+            }}
+          >
+            {/* Corner cell (sticky top-left) */}
+            <div className="sticky top-0 left-0 z-30 border-b border-r border-border bg-card" />
 
-          {/* Staff header cells (sticky top) */}
-          {staff.map((s) => (
-            <div
-              key={s.id}
-              className="sticky top-0 z-20 flex items-center gap-3 border-b border-r border-border bg-card px-4 py-3 last:border-r-0"
-            >
+            {/* Staff header cells (sticky top) */}
+            {staff.map((s) => (
               <div
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-ink text-sm font-bold"
-                style={{ backgroundColor: s.color }}
+                key={s.id}
+                className="sticky top-0 z-20 flex items-center gap-3 border-b border-r border-border bg-card px-4 py-3 last:border-r-0"
               >
-                {s.name[0]}
-              </div>
-              <div className="min-w-0">
-                <div className="truncate font-semibold text-sm">{s.name}</div>
-                <div className="truncate text-xs text-muted-foreground">{s.role}</div>
-              </div>
-            </div>
-          ))}
-
-          {/* Time rows */}
-          {TIME_SLOTS.map((slot) => (
-            <div key={`row-${slot}`} className="col-span-full grid" style={{ gridTemplateColumns: "subgrid" }}>
-              {/* Time label (sticky left) */}
-              <div
-                className="sticky left-0 z-10 flex items-start justify-end border-b border-r border-border/40 bg-card pr-3 pt-0.5"
-                style={{ height: `${SLOT_H}px` }}
-              >
-                <span className="text-xs text-muted-foreground">{formatTime12(slot)}</span>
-              </div>
-
-              {/* Staff slot cells */}
-              {staff.map((s) => (
                 <div
-                  key={`${slot}-${s.id}`}
-                  className="relative border-b border-r border-border/20 last:border-r-0 cursor-pointer hover:bg-accent/30 transition-colors"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-ink text-sm font-bold"
+                  style={{ backgroundColor: s.color }}
+                >
+                  {s.name[0]}
+                </div>
+                <div className="min-w-0">
+                  <div className="truncate font-semibold text-sm">{s.name}</div>
+                  <div className="truncate text-xs text-muted-foreground">{s.role}</div>
+                </div>
+              </div>
+            ))}
+
+            {/* Time label column */}
+            <div className="sticky left-0 z-10 bg-card">
+              {TIME_SLOTS.map((slot) => (
+                <div
+                  key={`time-${slot}`}
+                  className="flex items-start justify-end border-b border-r border-border/40 pr-3 pt-0.5"
                   style={{ height: `${SLOT_H}px` }}
-                  onClick={() => handleSlotClick(s.id, slot)}
-                />
+                >
+                  <span className="text-xs text-muted-foreground">{formatTime12(slot)}</span>
+                </div>
               ))}
             </div>
-          ))}
-        </div>
 
-        {/* Appointment cards + now-line overlay */}
-        <div
-          className="pointer-events-none relative grid"
-          style={{
-            gridTemplateColumns: `5rem repeat(${staffCount}, minmax(140px, 1fr))`,
-            marginTop: `-${SLOT_COUNT * SLOT_H}px`,
-            height: `${SLOT_COUNT * SLOT_H}px`,
-          }}
-        >
-          {/* Skip time column */}
-          <div />
-
-          {/* Staff columns with appointment cards */}
-          {staff.map((s, colIdx) => (
-            <div key={s.id} className="relative">
-              {getStaffAppointments(s.id).map((appt) => {
-                const top = getSlotPosition(appt.start_time);
-                const height = (appt.duration / 30) * SLOT_H;
-                const serviceName = appt.services?.[0]?.name || "Service";
-                const colors = STATUS_COLORS[appt.status] ?? STATUS_COLORS.upcoming;
-
-                return (
+            {/* Staff columns — slot cells + appointment cards in one relative container */}
+            {staff.map((s, colIdx) => (
+              <div key={s.id} className="relative border-r border-border/20 last:border-r-0">
+                {/* Slot click targets */}
+                {TIME_SLOTS.map((slot) => (
                   <div
-                    key={appt.id}
-                    className={cn(
-                      "pointer-events-auto absolute left-1 right-1 rounded-lg border-l-4 px-2.5 py-1.5 shadow-sm cursor-pointer transition-all hover:shadow-md hover:scale-[1.01]",
-                      colors.bg,
-                      colors.border,
-                    )}
-                    style={{
-                      top: `${top}px`,
-                      height: `${Math.max(height - 2, 44)}px`,
-                    }}
-                    onClick={() => setSelectedAppt(appt)}
-                  >
-                    <div className="flex items-start justify-between gap-1">
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-semibold text-foreground leading-tight">
-                          {appt.client_name}
-                        </p>
-                        <p className="truncate text-xs text-muted-foreground mt-0.5">
-                          {serviceName}
-                          <span className="ml-1.5 opacity-60">({appt.duration}m)</span>
-                        </p>
+                    key={`${slot}-${s.id}`}
+                    className="border-b border-border/20 cursor-pointer hover:bg-accent/30 transition-colors"
+                    style={{ height: `${SLOT_H}px` }}
+                    onClick={() => handleSlotClick(s.id, slot)}
+                  />
+                ))}
+
+                {/* Appointment cards (positioned on top of slots) */}
+                {getStaffAppointments(s.id).map((appt) => {
+                  const top = getSlotPosition(appt.start_time);
+                  const height = (appt.duration / 30) * SLOT_H;
+                  const serviceName = appt.services?.[0]?.name || "Service";
+                  const colors = STATUS_COLORS[appt.status] ?? STATUS_COLORS.upcoming;
+
+                  return (
+                    <div
+                      key={appt.id}
+                      className={cn(
+                        "absolute left-1 right-1 rounded-lg border-l-4 px-2.5 py-1.5 shadow-sm cursor-pointer transition-all hover:shadow-md hover:scale-[1.01] z-10",
+                        colors.bg,
+                        colors.border,
+                      )}
+                      style={{
+                        top: `${top}px`,
+                        height: `${Math.max(height - 2, 44)}px`,
+                      }}
+                      onClick={() => setSelectedAppt(appt)}
+                    >
+                      <div className="flex items-start justify-between gap-1">
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-semibold text-foreground leading-tight">
+                            {appt.client_name}
+                          </p>
+                          <p className="truncate text-xs text-muted-foreground mt-0.5">
+                            {serviceName}
+                            <span className="ml-1.5 opacity-60">({appt.duration}m)</span>
+                          </p>
+                        </div>
+                        <div className="mt-0.5 shrink-0">{getStatusIcon(appt.status)}</div>
                       </div>
-                      <div className="mt-0.5 shrink-0">{getStatusIcon(appt.status)}</div>
+                    </div>
+                  );
+                })}
+
+                {/* Now-line segment */}
+                {showNowLine && nowLineTop > 0 && nowLineTop < SLOT_COUNT * SLOT_H && colIdx === 0 && (
+                  <div
+                    className="pointer-events-none absolute left-0 z-20"
+                    style={{
+                      top: `${nowLineTop}px`,
+                      width: `calc(${staffCount} * 100%)`,
+                    }}
+                  >
+                    <div className="flex items-center">
+                      <div className="h-2.5 w-2.5 rounded-full bg-red-500 -ml-1" />
+                      <div className="h-px flex-1 bg-red-500" />
                     </div>
                   </div>
-                );
-              })}
-
-              {/* Now-line segment for this column */}
-              {showNowLine && nowLineTop > 0 && nowLineTop < SLOT_COUNT * SLOT_H && colIdx === 0 && (
-                <div
-                  className="pointer-events-none absolute left-0 z-20"
-                  style={{
-                    top: `${nowLineTop}px`,
-                    width: `calc(${staffCount} * 100%)`,
-                  }}
-                >
-                  <div className="flex items-center">
-                    <div className="h-2.5 w-2.5 rounded-full bg-red-500 -ml-1" />
-                    <div className="h-px flex-1 bg-red-500" />
-                  </div>
-                </div>
-              )}
-            </div>
-          ))}
+                )}
+              </div>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -353,20 +373,34 @@ export default function AppointmentsPage() {
           updateStatus(id, status);
           setSelectedAppt(null);
         }}
+        staff={staff}
+        onStaffChange={updateStaff}
+      />
+
+      <AppointmentListDialog
+        appointments={listAppointments}
+        title={listFilter ? listTitle[listFilter] ?? "" : ""}
+        open={listFilter !== null}
+        onOpenChange={(open) => { if (!open) setListFilter(null); }}
+        onSelect={(appt) => { setListFilter(null); setSelectedAppt(appt); }}
       />
     </div>
   );
 }
 
-function StatCard({ icon, label, value }: { icon: React.ReactNode; label: string; value: number }) {
+function StatCard({ icon, label, value, onClick }: { icon: React.ReactNode; label: string; value: number; onClick?: () => void }) {
   return (
-    <div className="flex items-center gap-3 rounded-xl border border-border bg-card px-4 py-3">
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 text-left transition-all cursor-pointer hover:border-gold-500/50 hover:bg-muted/30"
+    >
       {icon}
       <div>
         <span className="text-2xl font-bold">{value}</span>
         <span className="ml-2 text-sm text-muted-foreground">{label}</span>
       </div>
-    </div>
+    </button>
   );
 }
 
