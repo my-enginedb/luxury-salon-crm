@@ -3,24 +3,13 @@
 import { useEffect, useState } from "react";
 import { Plus, Phone, Building2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { Staff, Branch, Firm } from "@/lib/types";
+import { useBranch } from "@/components/providers/branch-provider";
+import type { Staff } from "@/lib/types";
 import { formatPaise } from "@/lib/types";
 
 export default function StaffPage() {
+  const { branches, firms, selectedBranch, setSelectedBranch } = useBranch();
   const [staff, setStaff] = useState<Staff[]>([]);
-  const [branches, setBranches] = useState<Branch[]>([]);
-  const [firms, setFirms] = useState<Firm[]>([]);
-  const [selectedBranch, setSelectedBranch] = useState<string>("");
-
-  useEffect(() => {
-    fetch("/api/branches")
-      .then((r) => r.json())
-      .then((data: { branches: Branch[]; firms: Firm[] }) => {
-        setBranches(data.branches);
-        setFirms(data.firms);
-        if (data.branches.length > 0) setSelectedBranch(data.branches[0].id);
-      });
-  }, []);
 
   useEffect(() => {
     if (!selectedBranch) return;

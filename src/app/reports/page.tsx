@@ -12,7 +12,7 @@ import {
   Smartphone,
   ArrowUpRight,
 } from "lucide-react";
-import type { Branch } from "@/lib/types";
+import { useBranch } from "@/components/providers/branch-provider";
 import { formatPaise } from "@/lib/types";
 
 interface ReportData {
@@ -34,18 +34,8 @@ interface ReportData {
 }
 
 export default function ReportsPage() {
-  const [branches, setBranches] = useState<Branch[]>([]);
-  const [selectedBranch, setSelectedBranch] = useState("");
+  const { branches, selectedBranch, setSelectedBranch } = useBranch();
   const [data, setData] = useState<ReportData | null>(null);
-
-  useEffect(() => {
-    fetch("/api/branches")
-      .then((r) => r.json())
-      .then((d) => {
-        setBranches(d.branches);
-        if (d.branches.length > 0) setSelectedBranch(d.branches[0].id);
-      });
-  }, []);
 
   useEffect(() => {
     if (!selectedBranch) return;

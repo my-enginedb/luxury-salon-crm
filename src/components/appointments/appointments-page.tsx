@@ -15,7 +15,8 @@ import {
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { NewAppointmentDialog } from "@/components/appointments/new-appointment-dialog";
-import type { Appointment, Staff, Branch, DayStats } from "@/lib/types";
+import { useBranch } from "@/components/providers/branch-provider";
+import type { Appointment, Staff, DayStats } from "@/lib/types";
 
 const SLOT_H = 56;
 const START_HOUR = 9;
@@ -36,9 +37,8 @@ const STATUS_COLORS: Record<string, { bg: string; border: string }> = {
 };
 
 export default function AppointmentsPage() {
-  const [date, setDate] = useState<Date>(() => new Date());
-  const [branches, setBranches] = useState<Branch[]>([]);
-  const [selectedBranch, setSelectedBranch] = useState<string>("");
+  const { branches, selectedBranch, setSelectedBranch } = useBranch();
+  const [date, setDate] = useState<Date | null>(null);
   const [staff, setStaff] = useState<Staff[]>([]);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [stats, setStats] = useState<DayStats>({ total: 0, completed: 0, in_service: 0, upcoming: 0, no_show: 0 });
@@ -47,22 +47,18 @@ export default function AppointmentsPage() {
   const [refreshKey, setRefreshKey] = useState(0);
   const [prefillStaffId, setPrefillStaffId] = useState<string | undefined>();
   const [prefillTime, setPrefillTime] = useState<string | undefined>();
-  const [nowMinutes, setNowMinutes] = useState(() => {
-    const n = new Date();
-    return n.getHours() * 60 + n.getMinutes();
-  });
-
-  const dateStr = format(date, "yyyy-MM-dd");
-  const showNowLine = isToday(date);
+  const [nowMinutes, setNowMinutes] = useState(0);
 
   useEffect(() => {
-    fetch("/api/branches")
-      .then((r) => r.json())
-      .then((data: { branches: Branch[] }) => {
-        setBranches(data.branches);
-        if (data.branches.length > 0) setSelectedBranch(data.branches[0].id);
-      });
+    Promise.resolve().then(() => {
+      const now = new Date();
+      setDate(now);
+      setNowMinutes(now.getHours() * 60 + now.getMinutes());
+    });
   }, []);
+
+  const dateStr = date ? format(date, "yyyy-MM-dd") : "";
+  const showNowLine = date ? isToday(date) : false;
 
   useEffect(() => {
     if (!selectedBranch || !dateStr) return;
@@ -127,6 +123,8 @@ export default function AppointmentsPage() {
   };
 
   const staffCount = staff.length || 1;
+
+  if (!date) return null;
 
   return (
     <div>

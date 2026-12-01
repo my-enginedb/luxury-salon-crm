@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Cormorant_Garamond } from "next/font/google";
 import "./globals.css";
 import { Sidebar } from "@/components/layout/sidebar";
 import { TopBar } from "@/components/layout/top-bar";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { BranchProvider } from "@/components/providers/branch-provider";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -42,7 +44,11 @@ export default function RootLayout({
           <Sidebar />
           <div className="ml-[200px] min-h-screen">
             <TopBar />
-            <main className="p-6">{children}</main>
+            <main className="p-6">
+              <Suspense>
+                <BranchProvider>{children}</BranchProvider>
+              </Suspense>
+            </main>
           </div>
         </TooltipProvider>
       </body>

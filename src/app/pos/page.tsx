@@ -12,7 +12,7 @@ import {
   Smartphone,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { Branch, Firm } from "@/lib/types";
+import { useBranch } from "@/components/providers/branch-provider";
 import { formatPaise } from "@/lib/types";
 
 interface BillableAppointment {
@@ -59,10 +59,8 @@ interface InvoiceRecord {
 type Tab = "bill" | "history";
 
 export default function POSPage() {
+  const { branches, firms, selectedBranch, setSelectedBranch } = useBranch();
   const [tab, setTab] = useState<Tab>("bill");
-  const [branches, setBranches] = useState<Branch[]>([]);
-  const [firms, setFirms] = useState<Firm[]>([]);
-  const [selectedBranch, setSelectedBranch] = useState("");
   const [billable, setBillable] = useState<BillableAppointment[]>([]);
   const [invoices, setInvoices] = useState<InvoiceRecord[]>([]);
   const [billingAppt, setBillingAppt] = useState<BillableAppointment | null>(null);
@@ -71,16 +69,6 @@ export default function POSPage() {
   const [paymentMethod, setPaymentMethod] = useState<string>("cash");
   const [loading, setLoading] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
-
-  useEffect(() => {
-    fetch("/api/branches")
-      .then((r) => r.json())
-      .then((data: { branches: Branch[]; firms: Firm[] }) => {
-        setBranches(data.branches);
-        setFirms(data.firms);
-        if (data.branches.length > 0) setSelectedBranch(data.branches[0].id);
-      });
-  }, []);
 
   useEffect(() => {
     if (!selectedBranch) return;
