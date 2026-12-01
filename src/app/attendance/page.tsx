@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useBranch } from "@/components/providers/branch-provider";
 
-type AttendanceStatus = "present" | "absent" | "half_day" | "leave";
+type AttendanceStatus = "unmarked" | "present" | "absent" | "half_day" | "leave";
 
 interface StaffAttendanceRow {
   staff_id: string;
@@ -56,6 +56,7 @@ interface StaffOption {
 }
 
 const STATUS_CFG: Record<AttendanceStatus, { label: string; color: string; icon: typeof CheckCircle2 }> = {
+  unmarked: { label: "Unmarked", color: "bg-muted text-muted-foreground border-border", icon: Clock },
   present: { label: "Present", color: "bg-emerald-500/15 text-emerald-600 border-emerald-500/30", icon: CheckCircle2 },
   absent: { label: "Absent", color: "bg-red-500/15 text-red-500 border-red-500/30", icon: XCircle },
   half_day: { label: "Half Day", color: "bg-amber-500/15 text-amber-600 border-amber-500/30", icon: Clock },
@@ -112,7 +113,7 @@ export default function AttendancePage() {
         const map = new Map<string, { status: AttendanceStatus; check_in: string; check_out: string; notes: string }>();
         for (const row of data) {
           map.set(row.staff_id, {
-            status: row.status ?? "present",
+            status: row.status ?? "unmarked",
             check_in: row.check_in ?? "",
             check_out: row.check_out ?? "",
             notes: row.notes ?? "",
@@ -148,7 +149,7 @@ export default function AttendancePage() {
   const updateField = (staffId: string, field: string, value: string) => {
     setEdits((prev) => {
       const next = new Map(prev);
-      const current = next.get(staffId) ?? { status: "present" as AttendanceStatus, check_in: "", check_out: "", notes: "" };
+      const current = next.get(staffId) ?? { status: "unmarked" as AttendanceStatus, check_in: "", check_out: "", notes: "" };
       next.set(staffId, { ...current, [field]: value });
       return next;
     });
@@ -162,7 +163,7 @@ export default function AttendancePage() {
       return {
         staff_id: row.staff_id,
         date,
-        status: edit?.status ?? "present",
+        status: edit?.status ?? "unmarked",
         check_in: edit?.check_in || null,
         check_out: edit?.check_out || null,
         notes: edit?.notes || null,
@@ -200,6 +201,7 @@ export default function AttendancePage() {
     fetchLeaves();
   };
 
+  const unmarkedCount = Array.from(edits.values()).filter((e) => e.status === "unmarked").length;
   const presentCount = Array.from(edits.values()).filter((e) => e.status === "present").length;
   const absentCount = Array.from(edits.values()).filter((e) => e.status === "absent").length;
   const halfDayCount = Array.from(edits.values()).filter((e) => e.status === "half_day").length;
@@ -257,6 +259,9 @@ export default function AttendancePage() {
               />
             </div>
             <div className="flex items-center gap-3 text-sm">
+              {unmarkedCount > 0 && (
+                <span className="rounded-full bg-muted px-2.5 py-1 text-muted-foreground">{unmarkedCount} Unmarked</span>
+              )}
               <span className="rounded-full bg-emerald-500/15 px-2.5 py-1 text-emerald-600">{presentCount} Present</span>
               <span className="rounded-full bg-red-500/15 px-2.5 py-1 text-red-500">{absentCount} Absent</span>
               <span className="rounded-full bg-amber-500/15 px-2.5 py-1 text-amber-600">{halfDayCount} Half Day</span>
@@ -290,7 +295,7 @@ export default function AttendancePage() {
               <tbody>
                 {rows.map((row) => {
                   const edit = edits.get(row.staff_id);
-                  const status = edit?.status ?? "present";
+                  const status = edit?.status ?? "unmarked";
                   return (
                     <tr key={row.staff_id} className="border-b border-border/40 hover:bg-muted/30 transition-colors">
                       <td className="px-5 py-3 font-medium">

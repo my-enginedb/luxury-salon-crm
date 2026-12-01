@@ -105,6 +105,28 @@ export async function POST(req: NextRequest) {
     .eq("tenant_id", tid)
     .single();
 
+  const { data: overlapping } = await sb
+    .from("salon_appointments")
+    .select("id, start_time, end_time")
+    .eq("tenant_id", tid)
+    .eq("staff_id", body.staff_id)
+    .eq("date", body.date)
+    .neq("status", "cancelled")
+    .lt("start_time", body.end_time)
+    .gt("end_time", body.start_time)
+    .limit(1)
+    .maybeSingle();
+
+  if (overlapping) {
+    return NextResponse.json(
+      {
+        error: "Staff member has an overlapping appointment",
+        conflict: overlapping,
+      },
+      { status: 409 },
+    );
+  }
+
   const firmId = staff?.firm_id ?? null;
   const branchId = body.branch_id || staff?.branch_id || null;
 

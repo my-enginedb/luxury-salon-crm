@@ -192,6 +192,7 @@ export default function POSPage() {
     useState<DiscountMode>("flat");
   const [walkInDiscountInput, setWalkInDiscountInput] = useState("");
   const [walkInPayment, setWalkInPayment] = useState("cash");
+  const [walkInFirmId, setWalkInFirmId] = useState("");
   const [walkInLoading, setWalkInLoading] = useState(false);
 
   /* invoice history state */
@@ -253,6 +254,17 @@ export default function POSPage() {
         .then((d: { clients: Client[] }) => setAllClients(d.clients));
     }
   }, [tab, allServices.length]);
+
+  const branchFirms = useMemo(
+    () => firms.filter((f) => !selectedBranch || f.branch_id === selectedBranch),
+    [firms, selectedBranch],
+  );
+
+  const effectiveWalkInFirmId = useMemo(() => {
+    if (branchFirms.length === 1) return branchFirms[0].id;
+    if (branchFirms.some((f) => f.id === walkInFirmId)) return walkInFirmId;
+    return "";
+  }, [branchFirms, walkInFirmId]);
 
   /* ───── discount helpers ───── */
 
@@ -324,7 +336,7 @@ export default function POSPage() {
     setWalkInLoading(true);
 
     const branch = branches.find((b) => b.id === selectedBranch);
-    const firm = firms.find((f) => f.branch_id === selectedBranch);
+    const firm = firms.find((f) => f.id === effectiveWalkInFirmId);
     if (!firm || !branch) {
       setWalkInLoading(false);
       return;
@@ -898,6 +910,28 @@ export default function POSPage() {
                     </div>
                   )}
 
+                  {/* Firm selector */}
+                  {branchFirms.length > 1 && (
+                    <div>
+                      <label className="mb-1 block text-sm font-medium">
+                        Billing Firm
+                      </label>
+                      <select
+                        value={effectiveWalkInFirmId}
+                        onChange={(e) => setWalkInFirmId(e.target.value)}
+                        className="w-full rounded-lg border border-border bg-card px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-gold-500"
+                      >
+                        <option value="">Select firm...</option>
+                        {branchFirms.map((f) => (
+                          <option key={f.id} value={f.id}>
+                            {f.name}
+                            {f.is_gst_registered ? ` (${f.gstin})` : " (Non-GST)"}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
                   <table className="w-full text-sm">
                     <thead>
                       <tr className="border-b border-border text-muted-foreground">
@@ -941,9 +975,9 @@ export default function POSPage() {
                   />
 
                   {(() => {
-                    const walkInFirm = firms.find(
-                      (f) => f.branch_id === selectedBranch
-                    );
+                    const walkInFirm = effectiveWalkInFirmId
+                      ? firms.find((f) => f.id === effectiveWalkInFirmId)
+                      : undefined;
                     const sub =
                       walkInLines.reduce((s, l) => s + l.price, 0) -
                       walkInDiscount;
@@ -1011,15 +1045,17 @@ export default function POSPage() {
 
                   <Button
                     onClick={generateWalkInBill}
-                    disabled={walkInLoading || !walkInClient}
+                    disabled={walkInLoading || !walkInClient || !effectiveWalkInFirmId}
                     className="h-12 w-full bg-gold-500 text-ink text-base hover:bg-gold-500/90"
                   >
                     <Receipt className="mr-2 h-5 w-5" />
                     {!walkInClient
                       ? "Select a client first"
-                      : walkInLoading
-                        ? "Generating..."
-                        : "Generate Invoice & Collect Payment"}
+                      : !effectiveWalkInFirmId
+                        ? "Select a billing firm"
+                        : walkInLoading
+                          ? "Generating..."
+                          : "Generate Invoice & Collect Payment"}
                   </Button>
                 </div>
               </div>

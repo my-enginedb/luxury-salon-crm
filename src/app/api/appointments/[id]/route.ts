@@ -1,5 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSupabase } from "@/lib/supabase";
+import { getSupabase, tenantId } from "@/lib/supabase";
+
+const ALLOWED_TRANSITIONS: Record<string, string[]> = {
+  upcoming: ["in_progress", "completed", "no_show", "cancelled"],
+  in_progress: ["completed", "no_show", "cancelled"],
+  completed: ["invoiced"],
+  no_show: [],
+  invoiced: [],
+  cancelled: [],
+};
 
 export async function PATCH(
   req: NextRequest,
@@ -7,13 +16,43 @@ export async function PATCH(
 ) {
   const { id } = await params;
   const sb = getSupabase();
+  const tid = tenantId();
   const body = await req.json();
 
+  const { data: current } = await sb
+    .from("salon_appointments")
+    .select("status")
+    .eq("id", id)
+    .eq("tenant_id", tid)
+    .single();
+
+  if (!current) {
+    return NextResponse.json({ error: "Appointment not found" }, { status: 404 });
+  }
+
   const updates: Record<string, unknown> = { updated_at: new Date().toISOString() };
-  if (body.status) updates.status = body.status;
+
+  if (body.status) {
+    const allowed = ALLOWED_TRANSITIONS[current.status as string] ?? [];
+    if (!allowed.includes(body.status)) {
+      return NextResponse.json(
+        {
+          error: `Cannot transition from '${current.status}' to '${body.status}'`,
+          allowed,
+        },
+        { status: 422 },
+      );
+    }
+    updates.status = body.status;
+  }
+
   if (body.staff_id) updates.staff_id = body.staff_id;
 
-  await sb.from("salon_appointments").update(updates).eq("id", id);
+  await sb
+    .from("salon_appointments")
+    .update(updates)
+    .eq("id", id)
+    .eq("tenant_id", tid);
 
   return NextResponse.json({ ok: true });
 }
@@ -24,12 +63,32 @@ export async function DELETE(
 ) {
   const { id } = await params;
   const sb = getSupabase();
+  const tid = tenantId();
+
+  const { data: current } = await sb
+    .from("salon_appointments")
+    .select("status")
+    .eq("id", id)
+    .eq("tenant_id", tid)
+    .single();
+
+  if (!current) {
+    return NextResponse.json({ error: "Appointment not found" }, { status: 404 });
+  }
+
+  const status = current.status as string;
+  if (status === "invoiced" || status === "completed") {
+    return NextResponse.json(
+      { error: `Cannot cancel a ${status} appointment` },
+      { status: 422 },
+    );
+  }
 
   await sb
-    .from("salon_appointment_services")
-    .delete()
-    .eq("appointment_id", id);
-  await sb.from("salon_appointments").delete().eq("id", id);
+    .from("salon_appointments")
+    .update({ status: "cancelled", updated_at: new Date().toISOString() })
+    .eq("id", id)
+    .eq("tenant_id", tid);
 
   return NextResponse.json({ ok: true });
 }
