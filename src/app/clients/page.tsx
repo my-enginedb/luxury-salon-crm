@@ -5,6 +5,7 @@ import { Plus, Search, Phone, Calendar as CalendarIcon, User, ChevronLeft, Chevr
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ClientDetailDialog } from "@/components/clients/client-detail-dialog";
+import { useToast } from "@/components/providers/toast-provider";
 import type { Client } from "@/lib/types";
 import { formatPhone } from "@/lib/format";
 
@@ -16,16 +17,19 @@ interface ClientWithVisits extends Client {
 }
 
 export default function ClientsPage() {
+  const { toast } = useToast();
   const [clients, setClients] = useState<ClientWithVisits[]>([]);
   const [totalCount, setTotalCount] = useState(0);
   const [page, setPage] = useState(0);
   const [search, setSearch] = useState("");
+  const [loading, setLoading] = useState(true);
   const [showAdd, setShowAdd] = useState(false);
   const [newName, setNewName] = useState("");
   const [newPhone, setNewPhone] = useState("");
   const [newEmail, setNewEmail] = useState("");
   const [newGender, setNewGender] = useState("");
   const [saving, setSaving] = useState(false);
+  const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [refreshKey, setRefreshKey] = useState(0);
   const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
 
@@ -36,12 +40,17 @@ export default function ClientsPage() {
     params.set("offset", String(page * PAGE_SIZE));
     const qs = params.toString();
     fetch(`/api/clients?${qs}`)
-      .then((r) => r.json())
+      .then((r) => {
+        if (!r.ok) throw new Error("Failed to load clients");
+        return r.json();
+      })
       .then((data: { clients: ClientWithVisits[]; total: number }) => {
         setClients(data.clients);
         setTotalCount(data.total);
-      });
-  }, [search, page, refreshKey]);
+      })
+      .catch(() => toast("Failed to load clients", "error"))
+      .finally(() => setLoading(false));
+  }, [search, page, refreshKey, toast]);
 
   useEffect(() => {
     Promise.resolve().then(() => setPage(0));
@@ -50,20 +59,45 @@ export default function ClientsPage() {
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
 
   const handleAdd = async () => {
-    if (!newName || !newPhone) return;
+    const errors: Record<string, string> = {};
+    if (!newName.trim()) errors.name = "Name is required";
+    if (!newPhone.trim()) {
+      errors.phone = "Phone is required";
+    } else {
+      const digits = newPhone.replace(/\D/g, "");
+      if (digits.length < 10) errors.phone = "Enter a valid 10-digit phone number";
+    }
+    if (Object.keys(errors).length > 0) {
+      setFormErrors(errors);
+      return;
+    }
+    setFormErrors({});
     setSaving(true);
-    await fetch("/api/clients", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: newName, phone: newPhone, email: newEmail || null, gender: newGender || null }),
-    });
-    setSaving(false);
-    setShowAdd(false);
-    setNewName("");
-    setNewPhone("");
-    setNewEmail("");
-    setNewGender("");
-    setRefreshKey((k) => k + 1);
+    try {
+      const res = await fetch("/api/clients", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: newName, phone: newPhone, email: newEmail || null, gender: newGender || null }),
+      });
+      if (res.status === 409) {
+        const data = await res.json();
+        toast(`Client already exists: ${data.existing?.name ?? "duplicate phone"}`, "error");
+        setSaving(false);
+        return;
+      }
+      if (!res.ok) throw new Error("Save failed");
+      toast("Client added", "success");
+      setShowAdd(false);
+      setNewName("");
+      setNewPhone("");
+      setNewEmail("");
+      setNewGender("");
+      setRefreshKey((k) => k + 1);
+    } catch {
+      toast("Failed to save client", "error");
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -92,11 +126,13 @@ export default function ClientsPage() {
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="mb-1 block text-sm text-muted-foreground">Name *</label>
-              <Input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Full name" />
+              <Input value={newName} onChange={(e) => { setNewName(e.target.value); setFormErrors((prev) => { const next = { ...prev }; delete next.name; return next; }); }} placeholder="Full name" className={formErrors.name ? "border-red-500" : ""} />
+              {formErrors.name && <p className="mt-1 text-xs text-red-600">{formErrors.name}</p>}
             </div>
             <div>
               <label className="mb-1 block text-sm text-muted-foreground">Phone *</label>
-              <Input value={newPhone} onChange={(e) => setNewPhone(e.target.value)} placeholder="+91 98765 43210" />
+              <Input value={newPhone} onChange={(e) => { setNewPhone(e.target.value); setFormErrors((prev) => { const next = { ...prev }; delete next.phone; return next; }); }} placeholder="+91 98765 43210" className={formErrors.phone ? "border-red-500" : ""} />
+              {formErrors.phone && <p className="mt-1 text-xs text-red-600">{formErrors.phone}</p>}
             </div>
             <div>
               <label className="mb-1 block text-sm text-muted-foreground">Email</label>
@@ -136,7 +172,15 @@ export default function ClientsPage() {
             </tr>
           </thead>
           <tbody>
-            {clients.map((c) => (
+            {loading && clients.length === 0 && Array.from({ length: 5 }).map((_, i) => (
+              <tr key={`skel-${i}`} className="border-b border-border/40">
+                <td className="px-5 py-3"><div className="h-5 w-32 animate-pulse rounded bg-muted" /></td>
+                <td className="px-5 py-3"><div className="h-5 w-28 animate-pulse rounded bg-muted" /></td>
+                <td className="px-5 py-3"><div className="h-5 w-20 animate-pulse rounded bg-muted" /></td>
+                <td className="px-5 py-3"><div className="h-5 w-16 animate-pulse rounded bg-muted" /></td>
+              </tr>
+            ))}
+            {!loading && clients.map((c) => (
               <tr key={c.id} onClick={() => setSelectedClientId(c.id)} className="border-b border-border/40 hover:bg-muted/30 transition-colors cursor-pointer">
                 <td className="px-5 py-3">
                   <div className="flex items-center gap-3">
@@ -170,7 +214,7 @@ export default function ClientsPage() {
                 <td className="px-5 py-3 text-sm capitalize text-muted-foreground">{c.gender || "-"}</td>
               </tr>
             ))}
-            {clients.length === 0 && (
+            {!loading && clients.length === 0 && (
               <tr>
                 <td colSpan={4} className="px-5 py-10 text-center text-muted-foreground">No clients found</td>
               </tr>

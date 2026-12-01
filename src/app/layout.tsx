@@ -6,6 +6,7 @@ import "./globals.css";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { BranchProvider } from "@/components/providers/branch-provider";
 import { SidebarProvider } from "@/components/providers/sidebar-provider";
+import { ToastProvider } from "@/components/providers/toast-provider";
 import { Shell } from "@/components/layout/shell";
 
 const geistSans = Geist({
@@ -41,13 +42,15 @@ export default function RootLayout({
     >
       <body className="min-h-full font-sans antialiased">
         <TooltipProvider>
-          <SidebarProvider>
-            <Shell>
-              <Suspense>
-                <BranchProvider>{children}</BranchProvider>
-              </Suspense>
-            </Shell>
-          </SidebarProvider>
+          <ToastProvider>
+            <SidebarProvider>
+              <Shell>
+                <Suspense>
+                  <BranchProvider>{children}</BranchProvider>
+                </Suspense>
+              </Shell>
+            </SidebarProvider>
+          </ToastProvider>
         </TooltipProvider>
       </body>
     </html>

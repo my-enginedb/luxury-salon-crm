@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import { X, AlertTriangle, Check } from "lucide-react";
 import type { Staff, Service } from "@/lib/types";
 import { formatPaise } from "@/lib/types";
+import { useToast } from "@/components/providers/toast-provider";
 
 interface Props {
   open: boolean;
@@ -50,6 +51,7 @@ export function NewAppointmentDialog({
   prefillStaffId,
   prefillTime,
 }: Props) {
+  const { toast } = useToast();
   const [services, setServices] = useState<Service[]>([]);
   const [clientSearch, setClientSearch] = useState("");
   const [clientResults, setClientResults] = useState<
@@ -177,40 +179,70 @@ export function NewAppointmentDialog({
 
     let clientId = selectedClient?.id;
 
-    if (isNewClient && newClientName && newClientPhone) {
-      const res = await fetch("/api/clients", {
+    try {
+      if (isNewClient && newClientName && newClientPhone) {
+        const res = await fetch("/api/clients", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: newClientName, phone: newClientPhone }),
+        });
+        if (res.status === 409) {
+          const data = await res.json();
+          clientId = data.existing?.id;
+          if (!clientId) {
+            toast("Client with this phone already exists", "error");
+            setSaving(false);
+            return;
+          }
+        } else if (!res.ok) {
+          toast("Failed to create client", "error");
+          setSaving(false);
+          return;
+        } else {
+          const newClient = (await res.json()) as { id: string };
+          clientId = newClient.id;
+        }
+      }
+
+      if (!clientId) {
+        setSaving(false);
+        return;
+      }
+
+      const apptRes = await fetch("/api/appointments", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: newClientName, phone: newClientPhone }),
+        body: JSON.stringify({
+          client_id: clientId,
+          staff_id: selectedStaff,
+          branch_id: branchId,
+          date: appointmentDate,
+          start_time: startTime,
+          end_time: endTime,
+          duration: totalDuration,
+          services: pickedServices.map((s) => ({ id: s.id, price: s.price })),
+        }),
       });
-      const newClient = (await res.json()) as { id: string };
-      clientId = newClient.id;
-    }
 
-    if (!clientId) {
+      if (apptRes.status === 409) {
+        toast("Staff member has an overlapping appointment", "error");
+        setSaving(false);
+        return;
+      }
+      if (!apptRes.ok) {
+        toast("Failed to create appointment", "error");
+        setSaving(false);
+        return;
+      }
+
+      onOpenChange(false);
+      resetForm();
+      onCreated();
+    } catch {
+      toast("Network error — please try again", "error");
+    } finally {
       setSaving(false);
-      return;
     }
-
-    await fetch("/api/appointments", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        client_id: clientId,
-        staff_id: selectedStaff,
-        branch_id: branchId,
-        date: appointmentDate,
-        start_time: startTime,
-        end_time: endTime,
-        duration: totalDuration,
-        services: pickedServices.map((s) => ({ id: s.id, price: s.price })),
-      }),
-    });
-
-    setSaving(false);
-    onOpenChange(false);
-    resetForm();
-    onCreated();
   };
 
   const resetForm = () => {

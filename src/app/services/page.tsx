@@ -11,6 +11,7 @@ import { formatPaise } from "@/lib/types";
 export default function ServicesPage() {
   const [services, setServices] = useState<Service[]>([]);
   const [categories, setCategories] = useState<{ id: string; name: string }[]>([]);
+  const [loading, setLoading] = useState(true);
   const [showAdd, setShowAdd] = useState(false);
   const [newName, setNewName] = useState("");
   const [newDuration, setNewDuration] = useState("30");
@@ -27,7 +28,8 @@ export default function ServicesPage() {
         setServices(data);
         const cats = [...new Map(data.map((s) => [s.category_id, { id: s.category_id, name: s.category_name || "Uncategorized" }])).values()];
         setCategories(cats as { id: string; name: string }[]);
-      });
+      })
+      .finally(() => setLoading(false));
   }, [refreshKey]);
 
   const handleAdd = async () => {
@@ -108,7 +110,23 @@ export default function ServicesPage() {
 
       {/* Service Categories */}
       <div className="space-y-6">
-        {grouped.map((cat) => (
+        {loading && services.length === 0 && Array.from({ length: 2 }).map((_, i) => (
+          <div key={`skel-${i}`} className="rounded-xl border border-border bg-card overflow-hidden">
+            <div className="border-b border-border bg-muted/30 px-5 py-3">
+              <div className="h-4 w-32 animate-pulse rounded bg-muted" />
+            </div>
+            {Array.from({ length: 3 }).map((__, j) => (
+              <div key={j} className="flex items-center justify-between border-b border-border/40 px-5 py-3">
+                <div className="h-4 w-40 animate-pulse rounded bg-muted" />
+                <div className="flex gap-6">
+                  <div className="h-4 w-16 animate-pulse rounded bg-muted" />
+                  <div className="h-4 w-16 animate-pulse rounded bg-muted" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ))}
+        {!loading && grouped.map((cat) => (
           <div key={cat.id} className="rounded-xl border border-border bg-card overflow-hidden">
             <div className="border-b border-border bg-muted/30 px-5 py-3">
               <h2 className="font-semibold">{cat.name}</h2>

@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useBranch } from "@/components/providers/branch-provider";
+import { useToast } from "@/components/providers/toast-provider";
 import { formatPaise } from "@/lib/types";
 import type { Service, Client } from "@/lib/types";
 import { formatPhone, amountInWords } from "@/lib/format";
@@ -169,6 +170,7 @@ function PaymentSelector({
 export default function POSPage() {
   const searchParams = useSearchParams();
   const { branches, firms, selectedBranch, setSelectedBranch } = useBranch();
+  const { toast } = useToast();
   const [tab, setTab] = useState<Tab>("bill");
 
   /* billable state */
@@ -321,10 +323,14 @@ export default function POSPage() {
     });
 
     if (res.ok) {
+      toast("Invoice created", "success");
       setBillingAppt(null);
       setDiscountInput("");
       setRefreshKey((k) => k + 1);
       setTab("history");
+    } else {
+      const data = await res.json().catch(() => null);
+      toast(data?.error ?? "Failed to create invoice", "error");
     }
     setLoading(false);
   };
@@ -338,42 +344,58 @@ export default function POSPage() {
     const branch = branches.find((b) => b.id === selectedBranch);
     const firm = firms.find((f) => f.id === effectiveWalkInFirmId);
     if (!firm || !branch) {
+      toast("Select a branch and billing firm", "error");
       setWalkInLoading(false);
       return;
     }
 
-    const res = await fetch("/api/invoices", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        client_id: walkInClient.id,
-        firm_id: firm.id,
-        branch_id: selectedBranch,
-        service_ids: walkInLines.map((l) => l.service_id),
-        discount: walkInDiscount,
-        payment_method: walkInPayment,
-      }),
-    });
+    try {
+      const res = await fetch("/api/invoices", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          client_id: walkInClient.id,
+          firm_id: firm.id,
+          branch_id: selectedBranch,
+          service_ids: walkInLines.map((l) => l.service_id),
+          discount: walkInDiscount,
+          payment_method: walkInPayment,
+        }),
+      });
 
-    if (res.ok) {
-      setWalkInClient(null);
-      setClientSearch("");
-      setWalkInLines([]);
-      setWalkInDiscountInput("");
-      setRefreshKey((k) => k + 1);
-      setTab("history");
+      if (res.ok) {
+        toast("Walk-in bill created", "success");
+        setWalkInClient(null);
+        setClientSearch("");
+        setWalkInLines([]);
+        setWalkInDiscountInput("");
+        setRefreshKey((k) => k + 1);
+        setTab("history");
+      } else {
+        const data = await res.json().catch(() => null);
+        toast(data?.error ?? "Failed to create bill", "error");
+      }
+    } catch {
+      toast("Network error — please try again", "error");
+    } finally {
+      setWalkInLoading(false);
     }
-    setWalkInLoading(false);
   };
 
   /* ───── collect payment ───── */
 
   const collectPayment = async (invoiceId: string, method: string) => {
-    await fetch(`/api/invoices/${invoiceId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ payment_method: method }),
-    });
+    try {
+      const res = await fetch(`/api/invoices/${invoiceId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ payment_method: method }),
+      });
+      if (!res.ok) throw new Error();
+      toast("Payment collected", "success");
+    } catch {
+      toast("Failed to collect payment", "error");
+    }
     setRefreshKey((k) => k + 1);
     setCollectingId(null);
     setViewInvoice(null);

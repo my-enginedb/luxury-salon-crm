@@ -10,12 +10,14 @@ import { formatPhone } from "@/lib/format";
 export default function StaffPage() {
   const { branches, firms, selectedBranch, setSelectedBranch } = useBranch();
   const [staff, setStaff] = useState<Staff[]>([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (!selectedBranch) return;
     fetch(`/api/staff?branch=${selectedBranch}`)
       .then((r) => r.json())
-      .then(setStaff);
+      .then(setStaff)
+      .finally(() => setLoading(false));
   }, [selectedBranch]);
 
   return (
@@ -41,7 +43,22 @@ export default function StaffPage() {
       </div>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-        {staff.map((s) => (
+        {loading && staff.length === 0 && Array.from({ length: 6 }).map((_, i) => (
+          <div key={`skel-${i}`} className="rounded-xl border border-border bg-card p-5">
+            <div className="mb-4 flex items-center gap-3">
+              <div className="h-12 w-12 animate-pulse rounded-full bg-muted" />
+              <div className="space-y-2">
+                <div className="h-4 w-24 animate-pulse rounded bg-muted" />
+                <div className="h-3 w-16 animate-pulse rounded bg-muted" />
+              </div>
+            </div>
+            <div className="space-y-3">
+              <div className="h-3 w-full animate-pulse rounded bg-muted" />
+              <div className="h-3 w-3/4 animate-pulse rounded bg-muted" />
+            </div>
+          </div>
+        ))}
+        {!loading && staff.map((s) => (
           <div key={s.id} className="rounded-xl border border-border bg-card p-5 hover:shadow-md transition-shadow">
             <div className="mb-4 flex items-center gap-3">
               <div

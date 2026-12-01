@@ -78,6 +78,7 @@ export default function AttendancePage() {
   const [tab, setTab] = useState<"mark" | "leaves">("mark");
   const [date, setDate] = useState("");
   const [rows, setRows] = useState<StaffAttendanceRow[]>([]);
+  const [loading, setLoading] = useState(true);
   const [edits, setEdits] = useState<Map<string, { status: AttendanceStatus; check_in: string; check_out: string; notes: string }>>(new Map());
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -121,7 +122,8 @@ export default function AttendancePage() {
         }
         setEdits(map);
         setSaved(false);
-      });
+      })
+      .finally(() => setLoading(false));
   }, [date, selectedBranch]);
 
   const fetchLeaves = useCallback(() => {
@@ -293,6 +295,16 @@ export default function AttendancePage() {
                 </tr>
               </thead>
               <tbody>
+                {loading && rows.length === 0 && Array.from({ length: 5 }).map((_, i) => (
+                  <tr key={`skel-${i}`} className="border-b border-border/40">
+                    <td className="px-5 py-3"><div className="h-5 w-28 animate-pulse rounded bg-muted" /></td>
+                    <td className="px-5 py-3"><div className="h-5 w-20 animate-pulse rounded bg-muted" /></td>
+                    <td className="px-5 py-3"><div className="flex gap-1">{Array.from({ length: 4 }).map((__, j) => <div key={j} className="h-7 w-16 animate-pulse rounded bg-muted" />)}</div></td>
+                    <td className="px-5 py-3"><div className="h-5 w-16 animate-pulse rounded bg-muted" /></td>
+                    <td className="px-5 py-3"><div className="h-5 w-16 animate-pulse rounded bg-muted" /></td>
+                    <td className="px-5 py-3"><div className="h-5 w-24 animate-pulse rounded bg-muted" /></td>
+                  </tr>
+                ))}
                 {rows.map((row) => {
                   const edit = edits.get(row.staff_id);
                   const status = edit?.status ?? "unmarked";
@@ -350,7 +362,7 @@ export default function AttendancePage() {
                     </tr>
                   );
                 })}
-                {rows.length === 0 && (
+                {!loading && rows.length === 0 && (
                   <tr>
                     <td colSpan={6} className="px-5 py-10 text-center text-muted-foreground">
                       No staff found for the selected branch
