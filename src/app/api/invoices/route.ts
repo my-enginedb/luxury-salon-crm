@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabase, tenantId, uid } from "@/lib/supabase";
+import { processAppointmentEvent } from "@/lib/appointment-events";
 
 export async function GET(req: NextRequest) {
   const sb = getSupabase();
@@ -303,6 +304,37 @@ export async function POST(req: NextRequest) {
       .from("salon_appointments")
       .update({ status: "completed", updated_at: new Date().toISOString() })
       .eq("id", appointment_id);
+
+    const serviceNames = lineItems.map((l) => l.description);
+    processAppointmentEvent("payment_collected", {
+      appointment: {
+        id: appointment_id,
+        client_id,
+        services: serviceNames.map((n) => ({ name: n, price: 0 })),
+      },
+      invoice: { invoice_number: invoiceNumber, total },
+    });
+  }
+
+  try {
+    const today = new Date().toISOString().split("T")[0];
+    const { data: client } = await sb
+      .from("salon_clients")
+      .select("total_visits, lifetime_spend")
+      .eq("id", client_id)
+      .maybeSingle();
+    if (client) {
+      await sb
+        .from("salon_clients")
+        .update({
+          last_visit_date: today,
+          total_visits: ((client.total_visits as number) ?? 0) + 1,
+          lifetime_spend: ((client.lifetime_spend as number) ?? 0) + total,
+        })
+        .eq("id", client_id);
+    }
+  } catch {
+    // stats update is non-critical — don't fail the invoice
   }
 
   return NextResponse.json({

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabase, tenantId, uid } from "@/lib/supabase";
+import { processAppointmentEvent } from "@/lib/appointment-events";
 
 export async function GET(req: NextRequest) {
   const sb = getSupabase();
@@ -175,6 +176,27 @@ export async function POST(req: NextRequest) {
       );
     }
   }
+
+  const serviceList = Array.isArray(body.services)
+    ? (body.services as Array<{ id: string; name?: string; price: number }>).map(
+        (s) => ({ name: s.name || "", price: s.price }),
+      )
+    : [];
+
+  processAppointmentEvent("appointment_created", {
+    appointment: {
+      id,
+      client_id: body.client_id,
+      client_name: body.client_name,
+      client_phone: body.client_phone,
+      staff_id: body.staff_id,
+      staff_name: body.staff_name,
+      date: body.date,
+      start_time: body.start_time,
+      services: serviceList,
+      branch_id: branchId,
+    },
+  });
 
   return NextResponse.json({ id }, { status: 201 });
 }

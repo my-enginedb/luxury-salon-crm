@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabase, tenantId } from "@/lib/supabase";
+import { processAppointmentEvent } from "@/lib/appointment-events";
 
 const ALLOWED_TRANSITIONS: Record<string, string[]> = {
   upcoming: ["checked_in", "in_progress", "completed", "no_show", "cancelled"],
@@ -21,8 +22,8 @@ export async function PATCH(
   const body = await req.json();
 
   const { data: current } = await sb
-    .from("salon_appointments")
-    .select("status")
+    .from("salon_appointments_full")
+    .select("status, client_id, client_name, client_phone, staff_name, date, start_time")
     .eq("id", id)
     .eq("tenant_id", tid)
     .single();
@@ -52,11 +53,31 @@ export async function PATCH(
 
   if (body.staff_id) updates.staff_id = body.staff_id;
 
-  await sb
+  const { error: updateErr } = await sb
     .from("salon_appointments")
     .update(updates)
     .eq("id", id)
     .eq("tenant_id", tid);
+
+  if (updateErr) {
+    return NextResponse.json({ error: updateErr.message }, { status: 500 });
+  }
+
+  if (body.status && body.status !== current.status) {
+    processAppointmentEvent("status_changed", {
+      appointment: {
+        id,
+        client_id: current.client_id as string,
+        client_name: current.client_name as string,
+        client_phone: current.client_phone as string,
+        staff_name: current.staff_name as string,
+        date: current.date as string,
+        start_time: current.start_time as string,
+      },
+      old_status: current.status as string,
+      new_status: body.status,
+    });
+  }
 
   return NextResponse.json({ ok: true });
 }

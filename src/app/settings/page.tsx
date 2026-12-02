@@ -1,7 +1,9 @@
 "use client";
 
-import { Building2, Users, Shield } from "lucide-react";
+import { Building2, Users, Shield, MessageSquare } from "lucide-react";
 import { useBranch } from "@/components/providers/branch-provider";
+import { MessageTemplateEditor } from "@/components/settings/message-template-editor";
+import { AutomationRulesConfig } from "@/components/settings/automation-rules-config";
 
 function isValidGstin(gstin: string): boolean {
   return /^\d{2}[A-Z]{5}\d{4}[A-Z]\d[Z][A-Z0-9]$/.test(gstin);
@@ -76,6 +78,17 @@ export default function SettingsPage() {
             })}
           </tbody>
         </table>
+      </div>
+
+      <div className="mb-6 rounded-xl border border-border bg-card overflow-hidden">
+        <div className="border-b border-border bg-muted/30 px-5 py-3 flex items-center gap-2">
+          <MessageSquare className="h-5 w-5 text-gold-700" />
+          <h2 className="font-semibold">Communication &amp; Automation</h2>
+        </div>
+        <div className="p-5 space-y-6">
+          <MessageTemplateEditor />
+          <AutomationRulesConfig />
+        </div>
       </div>
 
       <div className="rounded-xl border border-border bg-card overflow-hidden">

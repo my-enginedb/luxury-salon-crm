@@ -1,0 +1,975 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import {
+  Clock,
+  User,
+  Phone,
+  Scissors,
+  CheckCircle2,
+  Play,
+  XCircle,
+  Ban,
+  IndianRupee,
+  Calendar,
+  StickyNote,
+  Pencil,
+  CreditCard,
+  UserCheck,
+  BadgeCheck,
+  Banknote,
+  Smartphone,
+  ArrowLeft,
+  Loader2,
+  Percent,
+  Wallet,
+  Gift,
+  FileText,
+  X,
+  MessageSquare,
+  Send,
+  History,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import type { Appointment, Staff, Firm } from "@/lib/types";
+import { formatPaise } from "@/lib/types";
+import { formatPhone } from "@/lib/format";
+
+interface Props {
+  appointment: Appointment | null;
+  open: boolean;
+  onClose: () => void;
+  onStatusChange: (id: string, status: string) => void;
+  staff?: Staff[];
+  onStaffChange?: (id: string, staffId: string) => void;
+  firms?: Firm[];
+  onPaymentComplete?: () => void;
+}
+
+type TabId = "details" | "payment" | "messages";
+
+interface MessageLog {
+  id: string;
+  channel: string;
+  direction: string;
+  content_preview: string;
+  status: string;
+  sent_at: string;
+  created_at: string;
+}
+
+interface AppointmentEvent {
+  id: string;
+  event_type: string;
+  old_value: Record<string, unknown> | null;
+  new_value: Record<string, unknown> | null;
+  triggered_by: string;
+  created_at: string;
+}
+
+const STATUS_LABEL: Record<string, { label: string; color: string }> = {
+  upcoming: { label: "Upcoming", color: "bg-amber-100 text-amber-800" },
+  checked_in: { label: "Checked In", color: "bg-blue-100 text-blue-800" },
+  in_progress: { label: "In Progress", color: "bg-violet-100 text-violet-800" },
+  completed: { label: "Completed", color: "bg-green-100 text-green-800" },
+  no_show: { label: "No Show", color: "bg-red-100 text-red-800" },
+  cancelled: { label: "Cancelled", color: "bg-gray-100 text-gray-700" },
+};
+
+type PaymentMethod = "cash" | "card" | "upi" | "cheque" | "gift_voucher";
+
+interface PaymentLine {
+  method: PaymentMethod;
+  amount: string;
+  reference: string;
+}
+
+const METHOD_META: { key: PaymentMethod; icon: typeof Banknote; label: string }[] = [
+  { key: "cash", icon: Banknote, label: "Cash" },
+  { key: "card", icon: CreditCard, label: "Card" },
+  { key: "upi", icon: Smartphone, label: "UPI" },
+  { key: "cheque", icon: FileText, label: "Cheque" },
+  { key: "gift_voucher", icon: Gift, label: "Gift Voucher" },
+];
+
+const CHANNEL_ICON: Record<string, string> = {
+  whatsapp: "🟢",
+  sms: "💬",
+  email: "📧",
+};
+
+const EVENT_LABELS: Record<string, string> = {
+  appointment_created: "Appointment Created",
+  status_changed: "Status Changed",
+  payment_collected: "Payment Collected",
+  service_completed: "Service Completed",
+  appointment_cancelled: "Appointment Cancelled",
+};
+
+export function AppointmentSidePanel({
+  appointment,
+  open,
+  onClose,
+  onStatusChange,
+  staff = [],
+  onStaffChange,
+  firms = [],
+  onPaymentComplete,
+}: Props) {
+  const [activeTab, setActiveTab] = useState<TabId>("details");
+  const [payMode, setPayMode] = useState(false);
+  const [paymentLines, setPaymentLines] = useState<PaymentLine[]>([
+    { method: "cash", amount: "", reference: "" },
+  ]);
+  const [processing, setProcessing] = useState(false);
+  const [success, setSuccess] = useState<{ invoice_number: string } | null>(null);
+  const [lineDiscounts, setLineDiscounts] = useState<
+    { discount: string; type: "fixed" | "pct" }[]
+  >([]);
+  const [messages, setMessages] = useState<MessageLog[]>([]);
+  const [events, setEvents] = useState<AppointmentEvent[]>([]);
+  const [messagesLoading, setMessagesLoading] = useState(false);
+
+  const fetchMessages = useCallback(async () => {
+    if (!appointment) return;
+    setMessagesLoading(true);
+    const [msgRes, evtRes] = await Promise.all([
+      fetch(`/api/appointments/${appointment.id}/messages`),
+      fetch(`/api/appointments/${appointment.id}/events`),
+    ]);
+    if (msgRes.ok) setMessages(await msgRes.json());
+    if (evtRes.ok) setEvents(await evtRes.json());
+    setMessagesLoading(false);
+  }, [appointment]);
+
+  useEffect(() => {
+    if (open && activeTab === "messages" && appointment) {
+      fetchMessages();
+    }
+  }, [open, activeTab, appointment, fetchMessages]);
+
+  useEffect(() => {
+    if (!open) {
+      setActiveTab("details");
+      setPayMode(false);
+      setPaymentLines([{ method: "cash", amount: "", reference: "" }]);
+      setSuccess(null);
+      setLineDiscounts([]);
+      setMessages([]);
+      setEvents([]);
+    }
+  }, [open]);
+
+  if (!appointment || !open) return null;
+
+  const appt = appointment;
+  const statusInfo = STATUS_LABEL[appt.status] ?? STATUS_LABEL.upcoming;
+
+  const computedServices = appt.services.map((s, i) => {
+    const disc = lineDiscounts[i];
+    let discountAmount = 0;
+    if (disc && disc.discount) {
+      const val = parseFloat(disc.discount) || 0;
+      discountAmount = disc.type === "pct" ? Math.round(s.price * val / 100) : Math.round(val * 100);
+    }
+    return { ...s, discountAmount, net: Math.max(0, s.price - discountAmount) };
+  });
+
+  const subtotal = computedServices.reduce((sum, s) => sum + s.net, 0);
+  const totalPrice = subtotal;
+  const paidTotal = paymentLines.reduce((s, p) => s + (parseFloat(p.amount) || 0) * 100, 0);
+  const amountDue = Math.max(0, totalPrice - paidTotal);
+
+  const handleAction = (status: string) => {
+    onStatusChange(appt.id, status);
+  };
+
+  const addPaymentLine = () => {
+    const usedMethods = new Set(paymentLines.map((p) => p.method));
+    const next = METHOD_META.find((m) => !usedMethods.has(m.key))?.key ?? "cash";
+    setPaymentLines([...paymentLines, { method: next, amount: "", reference: "" }]);
+  };
+
+  const removePaymentLine = (idx: number) => {
+    setPaymentLines(paymentLines.filter((_, i) => i !== idx));
+  };
+
+  const updatePaymentLine = (idx: number, field: keyof PaymentLine, value: string) => {
+    setPaymentLines(paymentLines.map((p, i) => i === idx ? { ...p, [field]: value } : p));
+  };
+
+  const fillRemainingAmount = (idx: number) => {
+    const otherPaid = paymentLines.reduce(
+      (s, p, i) => s + (i !== idx ? (parseFloat(p.amount) || 0) * 100 : 0), 0
+    );
+    const remaining = Math.max(0, totalPrice - otherPaid);
+    updatePaymentLine(idx, "amount", (remaining / 100).toString());
+  };
+
+  const handleCollect = async () => {
+    const validPayments = paymentLines
+      .filter((p) => parseFloat(p.amount) > 0)
+      .map((p) => ({
+        method: p.method,
+        amount: Math.round(parseFloat(p.amount) * 100),
+        reference: p.reference || undefined,
+      }));
+
+    if (validPayments.length === 0) return;
+    setProcessing(true);
+
+    const firm =
+      firms.find((f) => f.id === appt.firm_id) ??
+      firms.find((f) => f.branch_id === appt.branch_id);
+
+    if (!firm) {
+      setProcessing(false);
+      return;
+    }
+
+    const serviceIds = appt.services.map((s) => {
+      const match = s as unknown as { id?: string; service_id?: string };
+      return match.id || match.service_id || "";
+    }).filter(Boolean);
+
+    const res = await fetch("/api/invoices", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        appointment_id: appt.id,
+        client_id: appt.client_id,
+        firm_id: firm.id,
+        branch_id: appt.branch_id ?? firm.branch_id,
+        service_ids: serviceIds.length > 0 ? serviceIds : undefined,
+        discount: 0,
+        payments: validPayments,
+      }),
+    });
+
+    const data = (await res.json()) as { invoice_number: string };
+    setProcessing(false);
+    setSuccess(data);
+    onPaymentComplete?.();
+  };
+
+  const tabs: { id: TabId; label: string; icon: typeof Clock }[] = [
+    { id: "details", label: "Details", icon: Calendar },
+    { id: "payment", label: "Payment", icon: Wallet },
+    { id: "messages", label: "Messages", icon: MessageSquare },
+  ];
+
+  return (
+    <div className="fixed top-12 bottom-0 right-0 w-[420px] max-w-full bg-card border-l border-border shadow-2xl z-[500] flex flex-col animate-in slide-in-from-right duration-200">
+      {/* Header */}
+      <div className="flex items-center justify-between border-b border-border px-4 py-3">
+        <div className="flex items-center gap-2">
+          <span className="font-semibold">Appointment</span>
+          <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${statusInfo.color}`}>
+            {statusInfo.label}
+          </span>
+          {appt.type === "walk_in" && (
+            <span className="rounded-full px-2 py-0.5 text-xs font-medium bg-orange-100 text-orange-700">
+              Walk-in
+            </span>
+          )}
+        </div>
+        <button onClick={onClose} className="rounded-full p-1.5 hover:bg-muted transition-colors">
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+
+      {/* Tabs */}
+      <div className="flex border-b border-border">
+        {tabs.map((tab) => (
+          <button
+            key={tab.id}
+            onClick={() => setActiveTab(tab.id)}
+            className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 text-sm font-medium transition-colors border-b-2 ${
+              activeTab === tab.id
+                ? "border-gold-500 text-gold-700"
+                : "border-transparent text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <tab.icon className="h-3.5 w-3.5" />
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Tab Content */}
+      <div className="flex-1 overflow-y-auto p-4">
+        {activeTab === "details" && (
+          <DetailsTab
+            appt={appt}
+            statusInfo={statusInfo}
+            totalPrice={totalPrice}
+            staff={staff}
+            onStaffChange={onStaffChange}
+            onAction={handleAction}
+          />
+        )}
+        {activeTab === "payment" && (
+          <PaymentTab
+            appt={appt}
+            computedServices={computedServices}
+            totalPrice={totalPrice}
+            paidTotal={paidTotal}
+            amountDue={amountDue}
+            paymentLines={paymentLines}
+            lineDiscounts={lineDiscounts}
+            processing={processing}
+            success={success}
+            payMode={payMode}
+            setPayMode={setPayMode}
+            setLineDiscounts={setLineDiscounts}
+            addPaymentLine={addPaymentLine}
+            removePaymentLine={removePaymentLine}
+            updatePaymentLine={updatePaymentLine}
+            fillRemainingAmount={fillRemainingAmount}
+            handleCollect={handleCollect}
+            onClose={onClose}
+          />
+        )}
+        {activeTab === "messages" && (
+          <MessagesTab
+            messages={messages}
+            events={events}
+            loading={messagesLoading}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
+function DetailsTab({
+  appt,
+  statusInfo,
+  totalPrice,
+  staff,
+  onStaffChange,
+  onAction,
+}: {
+  appt: Appointment;
+  statusInfo: { label: string; color: string };
+  totalPrice: number;
+  staff: Staff[];
+  onStaffChange?: (id: string, staffId: string) => void;
+  onAction: (status: string) => void;
+}) {
+  return (
+    <div className="space-y-4">
+      {/* Client info */}
+      <div className="rounded-lg border border-border bg-card px-4 py-3">
+        <div className="flex items-center gap-3">
+          <div
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-ink text-sm font-bold"
+            style={{ backgroundColor: appt.staff_color }}
+          >
+            {appt.client_name[0]}
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              <User className="h-3.5 w-3.5 text-muted-foreground" />
+              <span className="font-semibold">{appt.client_name}</span>
+            </div>
+            <div className="flex items-center gap-2 mt-0.5">
+              <Phone className="h-3.5 w-3.5 text-muted-foreground" />
+              <span className="text-sm text-muted-foreground">
+                {formatPhone(appt.client_phone)}
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Grid info */}
+      <div className="grid grid-cols-2 gap-3">
+        <StylistCell
+          appointment={appt}
+          staff={staff}
+          editable={
+            (appt.status === "upcoming" || appt.status === "in_progress") &&
+            staff.length > 1 &&
+            !!onStaffChange
+          }
+          onStaffChange={onStaffChange}
+        />
+        <div className="rounded-lg border border-border px-3 py-2.5">
+          <div className="flex items-center gap-1.5">
+            <Calendar className="h-3.5 w-3.5 text-muted-foreground" />
+            <span className="text-xs text-muted-foreground">Date</span>
+          </div>
+          <p className="mt-1 font-semibold text-sm">{appt.date}</p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3">
+        <div className="rounded-lg border border-border px-3 py-2.5">
+          <div className="flex items-center gap-1.5">
+            <Clock className="h-3.5 w-3.5 text-muted-foreground" />
+            <span className="text-xs text-muted-foreground">Time</span>
+          </div>
+          <p className="mt-1 font-semibold text-sm">
+            {appt.start_time} &ndash; {appt.end_time}
+          </p>
+        </div>
+        <div className="rounded-lg border border-border px-3 py-2.5">
+          <div className="flex items-center gap-1.5">
+            <Clock className="h-3.5 w-3.5 text-muted-foreground" />
+            <span className="text-xs text-muted-foreground">Duration</span>
+          </div>
+          <p className="mt-1 font-semibold text-sm">{appt.duration} min</p>
+        </div>
+      </div>
+
+      {/* Services */}
+      <div>
+        <h4 className="text-sm font-semibold text-muted-foreground mb-2">Services</h4>
+        <div className="rounded-lg border border-border divide-y divide-border/40">
+          {appt.services.map((s, i) => (
+            <div key={i} className="flex items-center justify-between px-3 py-2">
+              <span className="text-sm font-medium">{s.name}</span>
+              <span className="text-sm font-semibold text-gold-700">
+                {formatPaise(s.price)}
+              </span>
+            </div>
+          ))}
+          {appt.services.length > 1 && (
+            <div className="flex items-center justify-between px-3 py-2 bg-muted/30">
+              <span className="text-sm font-semibold">Total</span>
+              <span className="text-sm font-bold text-gold-700">{formatPaise(totalPrice)}</span>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Payment status banner */}
+      {appt.status === "completed" && (
+        <div className={`rounded-lg px-4 py-3 ${appt.is_paid ? "bg-green-50 border border-green-200" : "bg-amber-50 border border-amber-200"}`}>
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              {appt.is_paid ? (
+                <BadgeCheck className="h-4 w-4 text-green-600" />
+              ) : (
+                <IndianRupee className="h-4 w-4 text-amber-600" />
+              )}
+              <span className={`text-sm font-semibold ${appt.is_paid ? "text-green-700" : "text-amber-700"}`}>
+                {appt.is_paid ? "Payment Collected" : "Payment Due"}
+              </span>
+            </div>
+            <span className={`text-lg font-bold ${appt.is_paid ? "text-green-700" : "text-amber-700"}`}>
+              {appt.is_paid ? "Settled" : formatPaise(totalPrice)}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Notes */}
+      {appt.notes && (
+        <div className="rounded-lg bg-muted/50 px-4 py-3">
+          <div className="flex items-center gap-1.5 mb-1">
+            <StickyNote className="h-3.5 w-3.5 text-muted-foreground" />
+            <span className="text-xs font-semibold text-muted-foreground">Notes</span>
+          </div>
+          <p className="text-sm">{appt.notes}</p>
+        </div>
+      )}
+
+      {/* Actions */}
+      {appt.status !== "completed" && appt.status !== "cancelled" && (
+        <div className="flex flex-wrap gap-2 border-t border-border pt-3">
+          {appt.status === "upcoming" && (
+            <Button
+              size="sm"
+              onClick={() => onAction("checked_in")}
+              className="bg-blue-600 text-white hover:bg-blue-700"
+            >
+              <UserCheck className="mr-1.5 h-3.5 w-3.5" />
+              Check In
+            </Button>
+          )}
+          {(appt.status === "upcoming" || appt.status === "checked_in") && (
+            <Button
+              size="sm"
+              onClick={() => onAction("in_progress")}
+              className="bg-violet-600 text-white hover:bg-violet-700"
+            >
+              <Play className="mr-1.5 h-3.5 w-3.5" />
+              Start Service
+            </Button>
+          )}
+          {(appt.status === "checked_in" || appt.status === "in_progress") && (
+            <Button
+              size="sm"
+              onClick={() => onAction("completed")}
+              className="bg-green-600 text-white hover:bg-green-700"
+            >
+              <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" />
+              Complete
+            </Button>
+          )}
+          {appt.status === "upcoming" && (
+            <>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => onAction("no_show")}
+                className="text-red-600 border-red-200 hover:bg-red-50"
+              >
+                <XCircle className="mr-1.5 h-3.5 w-3.5" />
+                No Show
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => onAction("cancelled")}
+                className="text-gray-600 border-gray-200 hover:bg-gray-50"
+              >
+                <Ban className="mr-1.5 h-3.5 w-3.5" />
+                Cancel
+              </Button>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PaymentTab({
+  appt,
+  computedServices,
+  totalPrice,
+  paidTotal,
+  amountDue,
+  paymentLines,
+  lineDiscounts,
+  processing,
+  success,
+  payMode,
+  setPayMode,
+  setLineDiscounts,
+  addPaymentLine,
+  removePaymentLine,
+  updatePaymentLine,
+  fillRemainingAmount,
+  handleCollect,
+  onClose,
+}: {
+  appt: Appointment;
+  computedServices: { name: string; price: number; discountAmount: number; net: number }[];
+  totalPrice: number;
+  paidTotal: number;
+  amountDue: number;
+  paymentLines: PaymentLine[];
+  lineDiscounts: { discount: string; type: "fixed" | "pct" }[];
+  processing: boolean;
+  success: { invoice_number: string } | null;
+  payMode: boolean;
+  setPayMode: (v: boolean) => void;
+  setLineDiscounts: (v: { discount: string; type: "fixed" | "pct" }[]) => void;
+  addPaymentLine: () => void;
+  removePaymentLine: (idx: number) => void;
+  updatePaymentLine: (idx: number, field: keyof PaymentLine, value: string) => void;
+  fillRemainingAmount: (idx: number) => void;
+  handleCollect: () => void;
+  onClose: () => void;
+}) {
+  if (success) {
+    const methodSummary = paymentLines
+      .filter((p) => parseFloat(p.amount) > 0)
+      .map((p) => `${METHOD_META.find((m) => m.key === p.method)?.label}: ${formatPaise(Math.round(parseFloat(p.amount) * 100))}`)
+      .join(" + ");
+
+    return (
+      <div className="py-8 text-center space-y-4">
+        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-green-100">
+          <CheckCircle2 className="h-8 w-8 text-green-600" />
+        </div>
+        <div>
+          <h3 className="text-lg font-bold">Payment Collected</h3>
+          <p className="text-sm text-muted-foreground mt-1">
+            Invoice {success.invoice_number} generated
+          </p>
+        </div>
+        <p className="text-2xl font-bold text-gold-700">{formatPaise(totalPrice)}</p>
+        <p className="text-sm text-muted-foreground">{methodSummary}</p>
+        <Button onClick={onClose} className="bg-gold-500 text-ink hover:bg-gold-500/90">
+          Done
+        </Button>
+      </div>
+    );
+  }
+
+  if (appt.is_paid) {
+    return (
+      <div className="py-8 text-center space-y-3">
+        <BadgeCheck className="h-12 w-12 text-green-500 mx-auto" />
+        <p className="font-semibold text-green-700">Payment Already Collected</p>
+        <p className="text-sm text-muted-foreground">{formatPaise(totalPrice)}</p>
+      </div>
+    );
+  }
+
+  if (appt.status !== "completed") {
+    return (
+      <div className="py-8 text-center space-y-3">
+        <Wallet className="h-12 w-12 text-muted-foreground mx-auto" />
+        <p className="font-medium text-muted-foreground">
+          Payment collection available after the appointment is marked as completed.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      {/* Invoice Breakdown */}
+      <div className="rounded-lg border border-border divide-y divide-border/40">
+        {computedServices.map((s, i) => (
+          <div key={i} className="px-3 py-2">
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-medium">{s.name}</span>
+              <span className="text-sm font-semibold text-gold-700">{formatPaise(s.net)}</span>
+            </div>
+            <div className="flex items-center gap-2 mt-1.5">
+              <span className="text-xs text-muted-foreground">Disc:</span>
+              <Input
+                type="number"
+                placeholder="0"
+                className="h-7 w-20 text-xs"
+                value={lineDiscounts[i]?.discount ?? ""}
+                onChange={(e) => {
+                  const updated = [...lineDiscounts];
+                  while (updated.length <= i) updated.push({ discount: "", type: "fixed" });
+                  updated[i] = { ...updated[i], discount: e.target.value };
+                  setLineDiscounts(updated);
+                }}
+              />
+              <button
+                type="button"
+                className={`flex items-center gap-0.5 rounded px-1.5 py-0.5 text-xs font-medium transition-colors ${
+                  (lineDiscounts[i]?.type ?? "fixed") === "pct"
+                    ? "bg-gold-500/20 text-gold-700"
+                    : "bg-muted text-muted-foreground"
+                }`}
+                onClick={() => {
+                  const updated = [...lineDiscounts];
+                  while (updated.length <= i) updated.push({ discount: "", type: "fixed" });
+                  updated[i] = {
+                    ...updated[i],
+                    type: updated[i].type === "pct" ? "fixed" : "pct",
+                  };
+                  setLineDiscounts(updated);
+                }}
+              >
+                {(lineDiscounts[i]?.type ?? "fixed") === "pct" ? (
+                  <Percent className="h-3 w-3" />
+                ) : (
+                  <IndianRupee className="h-3 w-3" />
+                )}
+              </button>
+              {s.discountAmount > 0 && (
+                <span className="text-xs text-red-500">-{formatPaise(s.discountAmount)}</span>
+              )}
+            </div>
+          </div>
+        ))}
+        <div className="flex items-center justify-between px-3 py-2 bg-muted/30">
+          <span className="text-sm font-semibold">Total</span>
+          <span className="text-sm font-bold text-gold-700">{formatPaise(totalPrice)}</span>
+        </div>
+      </div>
+
+      {/* Payment Lines */}
+      <div>
+        <div className="flex items-center justify-between mb-2">
+          <p className="text-sm font-semibold text-muted-foreground">Payment Methods</p>
+          {paymentLines.length < METHOD_META.length && (
+            <button
+              type="button"
+              onClick={addPaymentLine}
+              className="text-xs text-gold-700 hover:underline font-medium"
+            >
+              + Add Split
+            </button>
+          )}
+        </div>
+        <div className="space-y-2">
+          {paymentLines.map((line, idx) => (
+            <div key={idx} className="rounded-lg border border-border p-3 space-y-2">
+              <div className="flex items-center gap-2">
+                <select
+                  value={line.method}
+                  onChange={(e) => updatePaymentLine(idx, "method", e.target.value)}
+                  className="h-8 rounded-md border border-input bg-background px-2 text-sm flex-1"
+                >
+                  {METHOD_META.map((m) => (
+                    <option key={m.key} value={m.key}>{m.label}</option>
+                  ))}
+                </select>
+                <div className="relative flex-1">
+                  <span className="absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground text-sm">
+                    ₹
+                  </span>
+                  <Input
+                    type="number"
+                    placeholder="0"
+                    value={line.amount}
+                    onChange={(e) => updatePaymentLine(idx, "amount", e.target.value)}
+                    onFocus={() => { if (!line.amount) fillRemainingAmount(idx); }}
+                    className="h-8 pl-6 text-sm font-semibold"
+                  />
+                </div>
+                {paymentLines.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => removePaymentLine(idx)}
+                    className="text-muted-foreground hover:text-red-500 transition-colors"
+                  >
+                    <XCircle className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+              {(line.method === "card" || line.method === "upi" || line.method === "cheque") && (
+                <Input
+                  placeholder={line.method === "cheque" ? "Cheque number" : "Transaction reference"}
+                  value={line.reference}
+                  onChange={(e) => updatePaymentLine(idx, "reference", e.target.value)}
+                  className="h-7 text-xs"
+                />
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Billing summary */}
+      <div className="rounded-lg bg-muted/50 px-4 py-3 space-y-1">
+        <div className="flex justify-between text-sm">
+          <span className="text-muted-foreground">Invoice Total</span>
+          <span className="font-semibold">{formatPaise(totalPrice)}</span>
+        </div>
+        <div className="flex justify-between text-sm">
+          <span className="text-muted-foreground">Payments</span>
+          <span className={`font-semibold ${paidTotal > 0 ? "text-green-600" : ""}`}>
+            {formatPaise(paidTotal)}
+          </span>
+        </div>
+        <div className="flex justify-between text-sm border-t border-border pt-1">
+          <span className="font-semibold">Amount Due</span>
+          <span className={`font-bold text-lg ${amountDue > 0 ? "text-amber-600" : "text-green-600"}`}>
+            {amountDue > 0 ? formatPaise(amountDue) : "Paid"}
+          </span>
+        </div>
+        {paidTotal > totalPrice && (
+          <div className="flex justify-between text-sm text-amber-600">
+            <span>Change to return</span>
+            <span className="font-semibold">{formatPaise(paidTotal - totalPrice)}</span>
+          </div>
+        )}
+      </div>
+
+      <Button
+        onClick={handleCollect}
+        disabled={paidTotal <= 0 || processing}
+        className="w-full h-11 bg-gold-500 text-ink hover:bg-gold-500/90 font-semibold"
+      >
+        {processing ? (
+          <>
+            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            Processing...
+          </>
+        ) : (
+          <>
+            <CheckCircle2 className="mr-2 h-4 w-4" />
+            Confirm Payment &amp; Generate Receipt
+          </>
+        )}
+      </Button>
+    </div>
+  );
+}
+
+function MessagesTab({
+  messages,
+  events,
+  loading,
+}: {
+  messages: MessageLog[];
+  events: AppointmentEvent[];
+  loading: boolean;
+}) {
+  if (loading) {
+    return (
+      <div className="py-8 text-center">
+        <Loader2 className="h-6 w-6 animate-spin mx-auto text-muted-foreground" />
+        <p className="text-sm text-muted-foreground mt-2">Loading messages...</p>
+      </div>
+    );
+  }
+
+  const timeline = [
+    ...messages.map((m) => ({
+      type: "message" as const,
+      id: m.id,
+      date: m.sent_at || m.created_at,
+      data: m,
+    })),
+    ...events.map((e) => ({
+      type: "event" as const,
+      id: e.id,
+      date: e.created_at,
+      data: e,
+    })),
+  ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+
+  if (timeline.length === 0) {
+    return (
+      <div className="py-8 text-center space-y-3">
+        <MessageSquare className="h-12 w-12 text-muted-foreground mx-auto" />
+        <p className="font-medium text-muted-foreground">No messages or events yet</p>
+        <p className="text-xs text-muted-foreground">
+          Messages will appear here once the automation pipeline processes this appointment.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-3">
+      <p className="text-xs text-muted-foreground">
+        Messages are in <span className="font-medium text-amber-600">simulated mode</span> — no real messages sent.
+      </p>
+      {timeline.map((item) => (
+        <div key={item.id} className="rounded-lg border border-border p-3">
+          {item.type === "message" ? (
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <div className="flex items-center gap-1.5">
+                  <span>{CHANNEL_ICON[item.data.channel] || "📨"}</span>
+                  <span className="text-xs font-medium capitalize">{item.data.channel}</span>
+                  <span className={`rounded-full px-1.5 py-0.5 text-[9px] font-medium ${
+                    item.data.status === "simulated"
+                      ? "bg-amber-50 text-amber-700"
+                      : item.data.status === "sent"
+                        ? "bg-green-50 text-green-700"
+                        : "bg-red-50 text-red-700"
+                  }`}>
+                    {item.data.status}
+                  </span>
+                </div>
+                <span className="text-[10px] text-muted-foreground">
+                  {new Date(item.date).toLocaleString("en-IN", {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                    day: "numeric",
+                    month: "short",
+                  })}
+                </span>
+              </div>
+              <p className="text-xs text-muted-foreground font-mono whitespace-pre-wrap">
+                {item.data.content_preview}
+              </p>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2">
+              <History className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+              <div className="flex-1">
+                <span className="text-xs font-medium">
+                  {EVENT_LABELS[item.data.event_type] || item.data.event_type}
+                </span>
+                {typeof item.data.old_value?.status === "string" && typeof item.data.new_value?.status === "string" && (
+                  <span className="text-xs text-muted-foreground ml-1.5">
+                    {item.data.old_value.status} → {item.data.new_value.status}
+                  </span>
+                )}
+              </div>
+              <span className="text-[10px] text-muted-foreground">
+                {new Date(item.date).toLocaleString("en-IN", {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                  day: "numeric",
+                  month: "short",
+                })}
+              </span>
+            </div>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function StylistCell({
+  appointment,
+  staff,
+  editable,
+  onStaffChange,
+}: {
+  appointment: Appointment;
+  staff: Staff[];
+  editable: boolean;
+  onStaffChange?: (id: string, staffId: string) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+
+  if (editing && editable) {
+    return (
+      <div className="rounded-lg border border-gold-500 ring-1 ring-gold-500/40 px-3 py-2.5">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-1.5">
+            <Scissors className="h-3.5 w-3.5 text-muted-foreground" />
+            <span className="text-xs text-muted-foreground">Change Stylist</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setEditing(false)}
+            className="text-xs text-muted-foreground hover:text-foreground"
+          >
+            Cancel
+          </button>
+        </div>
+        <select
+          autoFocus
+          defaultValue={appointment.staff_id}
+          onChange={(e) => {
+            onStaffChange?.(appointment.id, e.target.value);
+            setEditing(false);
+          }}
+          className="mt-1 w-full rounded-md border border-input bg-background px-2 py-1 text-sm font-semibold"
+        >
+          {staff.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name} - {s.role}
+            </option>
+          ))}
+        </select>
+      </div>
+    );
+  }
+
+  return (
+    <div className="rounded-lg border border-border px-3 py-2.5">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-1.5">
+          <Scissors className="h-3.5 w-3.5 text-muted-foreground" />
+          <span className="text-xs text-muted-foreground">Stylist</span>
+        </div>
+        {editable && (
+          <button
+            type="button"
+            onClick={() => setEditing(true)}
+            className="text-muted-foreground hover:text-gold-700 transition-colors"
+            aria-label="Change stylist"
+          >
+            <Pencil className="h-3 w-3" />
+          </button>
+        )}
+      </div>
+      <p className="mt-1 font-semibold text-sm">{appointment.staff_name}</p>
+    </div>
+  );
+}

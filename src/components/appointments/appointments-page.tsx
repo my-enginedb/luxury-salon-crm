@@ -20,7 +20,7 @@ import {
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { NewAppointmentDialog } from "@/components/appointments/new-appointment-dialog";
-import { AppointmentDetailDialog } from "@/components/appointments/appointment-detail-dialog";
+import { AppointmentSidePanel } from "@/components/appointments/appointment-side-panel";
 import { AppointmentListDialog } from "@/components/appointments/appointment-list-dialog";
 import { useBranch } from "@/components/providers/branch-provider";
 import type { Appointment, Staff, DayStats } from "@/lib/types";
@@ -429,10 +429,10 @@ export default function AppointmentsPage() {
         prefillWalkIn={walkInMode}
       />
 
-      <AppointmentDetailDialog
+      <AppointmentSidePanel
         appointment={selectedAppt}
         open={selectedAppt !== null}
-        onOpenChange={(open) => { if (!open) setSelectedAppt(null); }}
+        onClose={() => setSelectedAppt(null)}
         onStatusChange={(id, status) => {
           updateStatus(id, status);
           setSelectedAppt(null);
