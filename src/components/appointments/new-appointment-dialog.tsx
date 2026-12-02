@@ -87,22 +87,27 @@ export function NewAppointmentDialog({
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      resetForm();
+      return;
+    }
+    setAppointmentDate(date);
+    if (prefillWalkIn) setIsWalkIn(true);
+    if (prefillTime) {
+      setStartTime(prefillTime);
+    } else if (prefillWalkIn) {
+      const now = new Date();
+      const h = now.getHours();
+      const m = Math.floor(now.getMinutes() / 15) * 15;
+      const clamped = h < 9 ? { h: 9, m: 0 } : h >= 20 ? { h: 20, m: 0 } : { h, m };
+      setStartTime(
+        `${String(clamped.h).padStart(2, "0")}:${String(clamped.m).padStart(2, "0")}`,
+      );
+    }
     fetch("/api/services")
       .then((r) => r.json())
-      .then((data: Service[]) => {
-        setServices(data);
-        if (prefillTime) {
-          setStartTime(prefillTime);
-        } else if (prefillWalkIn) {
-          const now = new Date();
-          const hh = String(now.getHours()).padStart(2, "0");
-          const mm = String(Math.floor(now.getMinutes() / 15) * 15).padStart(2, "0");
-          setStartTime(`${hh}:${mm}`);
-        }
-        setAppointmentDate(date);
-        if (prefillWalkIn) setIsWalkIn(true);
-      });
+      .then((data: Service[]) => setServices(data));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, prefillStaffId, prefillTime, prefillWalkIn, date]);
 
   useEffect(() => {
@@ -202,6 +207,10 @@ export function NewAppointmentDialog({
       errs.serviceStaff = "Assign staff to each service";
     if (!appointmentDate) errs.date = "Date is required";
     if (!startTime) errs.time = "Start time is required";
+    if (endTime) {
+      const [eh] = endTime.split(":").map(Number);
+      if (eh >= 22) errs.time = "Appointment ends past business hours (10 PM)";
+    }
     return errs;
   };
 
@@ -621,7 +630,7 @@ export function NewAppointmentDialog({
           )}
 
           <div className="flex justify-end gap-2 pt-2">
-            <Button variant="outline" onClick={() => onOpenChange(false)}>
+            <Button variant="outline" onClick={() => { resetForm(); onOpenChange(false); }}>
               Cancel
             </Button>
             <Button

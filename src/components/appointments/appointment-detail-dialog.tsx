@@ -535,8 +535,7 @@ export function AppointmentDetailDialog({
                   className="flex items-center justify-between px-3 py-2"
                 >
                   <span className="text-sm font-medium">{s.name}</span>
-                  <span className="flex items-center gap-1 text-sm font-semibold text-gold-700">
-                    <IndianRupee className="h-3 w-3" />
+                  <span className="text-sm font-semibold text-gold-700">
                     {formatPaise(s.price)}
                   </span>
                 </div>
@@ -544,8 +543,7 @@ export function AppointmentDetailDialog({
               {appt.services.length > 1 && (
                 <div className="flex items-center justify-between px-3 py-2 bg-muted/30">
                   <span className="text-sm font-semibold">Total</span>
-                  <span className="flex items-center gap-1 text-sm font-bold text-gold-700">
-                    <IndianRupee className="h-3 w-3" />
+                  <span className="text-sm font-bold text-gold-700">
                     {formatPaise(totalPrice)}
                   </span>
                 </div>
