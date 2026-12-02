@@ -171,9 +171,9 @@ export default function AppointmentsPage() {
   if (!date) return null;
 
   return (
-    <div>
+    <div className="flex flex-col" style={{ height: "calc(100vh - 64px - 48px)" }}>
       {/* Header */}
-      <div className="mb-6 flex items-center justify-between">
+      <div className="mb-3 flex items-center justify-between">
         <h1 className="text-2xl font-bold">Appointments</h1>
         <div className="flex items-center gap-2">
           <Button
@@ -204,7 +204,7 @@ export default function AppointmentsPage() {
       </div>
 
       {/* Branch Selector & Date Navigation & View Tabs */}
-      <div className="mb-5 flex items-center justify-between">
+      <div className="mb-3 flex items-center justify-between">
         <div className="flex items-center gap-4">
           <select
             value={selectedBranch}
@@ -257,7 +257,7 @@ export default function AppointmentsPage() {
       </div>
 
       {/* Stats Bar */}
-      <div className="mb-6 grid grid-cols-3 gap-4 sm:grid-cols-6">
+      <div className="mb-3 grid grid-cols-3 gap-3 sm:grid-cols-6">
         <StatCard icon={<CalendarIcon className="h-5 w-5 text-gold-700" />} label="Bookings" value={stats.total} onClick={() => setListFilter("all")} />
         <StatCard icon={<Clock className="h-5 w-5 text-amber-600" />} label="Upcoming" value={stats.upcoming} onClick={() => setListFilter("upcoming")} />
         <StatCard icon={<UserCheck className="h-5 w-5 text-blue-600" />} label="Checked In" value={stats.checked_in} onClick={() => setListFilter("checked_in")} />
@@ -267,11 +267,8 @@ export default function AppointmentsPage() {
       </div>
 
       {/* Day View Grid — CSS Grid */}
-      <div className="rounded-xl border border-border bg-card overflow-hidden">
-        <div
-          className="overflow-y-auto overflow-x-auto"
-          style={{ maxHeight: "calc(100vh - 380px)" }}
-        >
+      <div className="flex-1 min-h-0 rounded-xl border border-border bg-card overflow-hidden">
+        <div className="h-full overflow-y-auto overflow-x-auto">
           <div
             className="grid"
             style={{
@@ -461,12 +458,12 @@ function StatCard({ icon, label, value, onClick }: { icon: React.ReactNode; labe
     <button
       type="button"
       onClick={onClick}
-      className="flex items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 text-left transition-all cursor-pointer hover:border-gold-500/50 hover:bg-muted/30"
+      className="flex items-center gap-2.5 rounded-lg border border-border bg-card px-3 py-2 text-left transition-all cursor-pointer hover:border-gold-500/50 hover:bg-muted/30"
     >
       {icon}
       <div>
-        <span className="text-2xl font-bold">{value}</span>
-        <span className="ml-2 text-sm text-muted-foreground">{label}</span>
+        <span className="text-xl font-bold">{value}</span>
+        <span className="ml-1.5 text-sm text-muted-foreground">{label}</span>
       </div>
     </button>
   );

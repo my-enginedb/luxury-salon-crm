@@ -84,12 +84,30 @@ export async function GET(_req: NextRequest, { params }: Params) {
     0,
   );
 
+  const now = new Date();
+  const fyStartYear = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;
+  const fyStart = `${fyStartYear}-04-01`;
+
+  const { data: fySpentRow } = await sb
+    .from("salon_invoices")
+    .select("total")
+    .eq("client_id", id)
+    .eq("tenant_id", tid)
+    .eq("payment_status", "paid")
+    .gte("created_at", fyStart);
+
+  const fySpent = (fySpentRow ?? []).reduce(
+    (sum, r) => sum + (r.total as number),
+    0,
+  );
+
   return NextResponse.json({
     client,
     appointments,
     productHistory: history,
     invoices: invoices ?? [],
     totalSpent,
+    fySpent,
   });
 }
 

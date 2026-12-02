@@ -8,6 +8,7 @@ import {
   TrendingUp,
   Receipt,
   CreditCard,
+  FileText,
   Banknote,
   Smartphone,
   ArrowUpRight,
@@ -209,7 +210,7 @@ function DashboardTab({ data }: { data: DashboardData | null }) {
   const netRevenue = data.revenue.total_subtotal - data.revenue.total_discount;
   const maxServiceRevenue = Math.max(...data.topServices.map((s) => s.total_revenue), 1);
   const maxStaffRevenue = Math.max(...data.staffPerformance.map((s) => s.revenue_generated), 1);
-  const paymentIcons: Record<string, typeof Banknote> = { cash: Banknote, card: CreditCard, upi: Smartphone };
+  const paymentIcons: Record<string, typeof Banknote> = { cash: Banknote, card: CreditCard, upi: Smartphone, cheque: FileText, gift_voucher: Receipt, split: CreditCard };
 
   return (
     <>
@@ -437,26 +438,33 @@ function CommissionTab({ data }: { data: CommissionRow[] | null }) {
 function DailyTab({ data }: { data: DailyRow[] | null }) {
   if (!data) return <LoadingSkeleton />;
 
-  const grouped = new Map<string, { cash: number; card: number; upi: number; total: number; count: number }>();
+  const METHODS = ["cash", "card", "upi", "cheque", "gift_voucher"] as const;
+  const METHOD_ICONS: Record<string, typeof Banknote> = { cash: Banknote, card: CreditCard, upi: Smartphone, cheque: FileText, gift_voucher: Receipt };
+  const METHOD_LABELS: Record<string, string> = { cash: "Cash", card: "Card", upi: "UPI", cheque: "Cheque", gift_voucher: "Gift Voucher" };
+
+  const grouped = new Map<string, Record<string, number> & { total: number; count: number }>();
+  const seenMethods = new Set<string>();
   for (const row of data) {
-    const existing = grouped.get(row.day) ?? { cash: 0, card: 0, upi: 0, total: 0, count: 0 };
-    if (row.payment_method === "cash") existing.cash += row.total;
-    else if (row.payment_method === "card") existing.card += row.total;
-    else if (row.payment_method === "upi") existing.upi += row.total;
+    const existing = grouped.get(row.day) ?? { total: 0, count: 0 };
+    existing[row.payment_method] = (existing[row.payment_method] as number ?? 0) + row.total;
     existing.total += row.total;
     existing.count += row.count;
+    seenMethods.add(row.payment_method);
     grouped.set(row.day, existing);
   }
+  const activeMethods = METHODS.filter((m) => seenMethods.has(m));
 
   const days = Array.from(grouped.entries()).sort(([a], [b]) => b.localeCompare(a));
   const grandTotal = days.reduce((s, [, d]) => s + d.total, 0);
+  const cashTotal = days.reduce((s, [, d]) => s + ((d.cash as number) ?? 0), 0);
+  const digitalTotal = days.reduce((s, [, d]) => s + ((d.card as number) ?? 0) + ((d.upi as number) ?? 0), 0);
 
   return (
     <>
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <KPICard icon={<CalendarDays className="h-5 w-5" />} label="Total Collection" value={formatPaise(grandTotal)} sub={`${days.length} days`} accent />
-        <KPICard icon={<Banknote className="h-5 w-5" />} label="Cash" value={formatPaise(days.reduce((s, [, d]) => s + d.cash, 0))} sub="Cash payments" />
-        <KPICard icon={<Smartphone className="h-5 w-5" />} label="Digital (Card + UPI)" value={formatPaise(days.reduce((s, [, d]) => s + d.card + d.upi, 0))} sub="Card & UPI payments" />
+        <KPICard icon={<CalendarDays className="h-5 w-5" />} label="Total Collection" value={formatPaise(grandTotal)} sub={`${days.length} day${days.length !== 1 ? "s" : ""}`} accent />
+        <KPICard icon={<Banknote className="h-5 w-5" />} label="Cash" value={formatPaise(cashTotal)} sub="Cash payments" />
+        <KPICard icon={<Smartphone className="h-5 w-5" />} label="Digital (Card + UPI)" value={formatPaise(digitalTotal)} sub="Card & UPI payments" />
       </div>
 
       <div className="rounded-xl border border-border bg-card overflow-hidden">
@@ -465,15 +473,14 @@ function DailyTab({ data }: { data: DailyRow[] | null }) {
             <tr className="border-b border-border bg-muted/40">
               <th className="px-4 py-3 text-left font-semibold">Date</th>
               <th className="px-4 py-3 text-right font-semibold">Invoices</th>
-              <th className="px-4 py-3 text-right font-semibold">
-                <div className="flex items-center justify-end gap-1"><Banknote className="h-3.5 w-3.5" /> Cash</div>
-              </th>
-              <th className="px-4 py-3 text-right font-semibold">
-                <div className="flex items-center justify-end gap-1"><CreditCard className="h-3.5 w-3.5" /> Card</div>
-              </th>
-              <th className="px-4 py-3 text-right font-semibold">
-                <div className="flex items-center justify-end gap-1"><Smartphone className="h-3.5 w-3.5" /> UPI</div>
-              </th>
+              {activeMethods.map((m) => {
+                const Icon = METHOD_ICONS[m] ?? CreditCard;
+                return (
+                  <th key={m} className="px-4 py-3 text-right font-semibold">
+                    <div className="flex items-center justify-end gap-1"><Icon className="h-3.5 w-3.5" /> {METHOD_LABELS[m] ?? m}</div>
+                  </th>
+                );
+              })}
               <th className="px-4 py-3 text-right font-semibold text-gold-700">Total</th>
             </tr>
           </thead>
@@ -484,9 +491,10 @@ function DailyTab({ data }: { data: DailyRow[] | null }) {
                   {new Date(day + "T00:00:00").toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}
                 </td>
                 <td className="px-4 py-3 text-right">{d.count}</td>
-                <td className="px-4 py-3 text-right">{d.cash > 0 ? formatPaise(d.cash) : "—"}</td>
-                <td className="px-4 py-3 text-right">{d.card > 0 ? formatPaise(d.card) : "—"}</td>
-                <td className="px-4 py-3 text-right">{d.upi > 0 ? formatPaise(d.upi) : "—"}</td>
+                {activeMethods.map((m) => {
+                  const val = (d[m] as number) ?? 0;
+                  return <td key={m} className="px-4 py-3 text-right">{val > 0 ? formatPaise(val) : "—"}</td>;
+                })}
                 <td className="px-4 py-3 text-right font-bold text-gold-700">{formatPaise(d.total)}</td>
               </tr>
             ))}
@@ -496,9 +504,9 @@ function DailyTab({ data }: { data: DailyRow[] | null }) {
               <tr className="border-t-2 border-border bg-muted/30">
                 <td className="px-4 py-3 font-bold">Grand Total</td>
                 <td className="px-4 py-3 text-right font-bold">{days.reduce((s, [, d]) => s + d.count, 0)}</td>
-                <td className="px-4 py-3 text-right font-bold">{formatPaise(days.reduce((s, [, d]) => s + d.cash, 0))}</td>
-                <td className="px-4 py-3 text-right font-bold">{formatPaise(days.reduce((s, [, d]) => s + d.card, 0))}</td>
-                <td className="px-4 py-3 text-right font-bold">{formatPaise(days.reduce((s, [, d]) => s + d.upi, 0))}</td>
+                {activeMethods.map((m) => (
+                  <td key={m} className="px-4 py-3 text-right font-bold">{formatPaise(days.reduce((s, [, d]) => s + ((d[m] as number) ?? 0), 0))}</td>
+                ))}
                 <td className="px-4 py-3 text-right font-bold text-gold-700">{formatPaise(grandTotal)}</td>
               </tr>
             </tfoot>

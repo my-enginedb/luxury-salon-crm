@@ -453,6 +453,13 @@ export default function POSPage() {
     }
 
     try {
+      const wiIsSplit = walkInPaymentLines.length > 1 || walkInPaymentLines[0].amount;
+      const wiPayments = wiIsSplit
+        ? walkInPaymentLines
+            .filter((p) => parseFloat(p.amount) > 0)
+            .map((p) => ({ method: p.method, amount: Math.round(parseFloat(p.amount) * 100) }))
+        : [{ method: walkInPaymentLines[0].method, amount: 0 }];
+
       const res = await fetch("/api/invoices", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -462,8 +469,7 @@ export default function POSPage() {
           branch_id: selectedBranch,
           service_ids: walkInLines.map((l) => l.service_id),
           discount: walkInDiscount,
-          payment_method: walkInPayment,
-          payments: [{ method: walkInPayment, amount: 0 }],
+          payments: wiPayments,
         }),
       });
 
@@ -473,6 +479,7 @@ export default function POSPage() {
         setClientSearch("");
         setWalkInLines([]);
         setWalkInDiscountInput("");
+        setWalkInPaymentLines([{ method: "cash", amount: "" }]);
         setRefreshKey((k) => k + 1);
         setTab("history");
       } else {
@@ -488,12 +495,19 @@ export default function POSPage() {
 
   /* ───── collect payment ───── */
 
-  const collectPayment = async (invoiceId: string, method: string) => {
+  const collectPayment = async (invoiceId: string, totalPaise: number) => {
+    const cpIsSplit = collectPaymentLines.length > 1 || collectPaymentLines[0].amount;
+    const cpPayments = cpIsSplit
+      ? collectPaymentLines
+          .filter((p) => parseFloat(p.amount) > 0)
+          .map((p) => ({ method: p.method, amount: Math.round(parseFloat(p.amount) * 100) }))
+      : [{ method: collectPaymentLines[0].method, amount: totalPaise }];
+
     try {
       const res = await fetch(`/api/invoices/${invoiceId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ payment_method: method }),
+        body: JSON.stringify({ payments: cpPayments }),
       });
       if (!res.ok) throw new Error();
       toast("Payment collected", "success");
@@ -502,6 +516,7 @@ export default function POSPage() {
     }
     setRefreshKey((k) => k + 1);
     setCollectingId(null);
+    setCollectPaymentLines([{ method: "cash", amount: "" }]);
     setViewInvoice(null);
   };
 
@@ -876,9 +891,10 @@ export default function POSPage() {
                     <label className="mb-2 block text-sm font-medium">
                       Payment Method
                     </label>
-                    <PaymentSelector
-                      value={paymentMethod}
-                      onChange={setPaymentMethod}
+                    <SplitPaymentInput
+                      lines={paymentLines}
+                      onChange={setPaymentLines}
+                      totalPaise={billingTotal}
                     />
                   </div>
 
@@ -1112,62 +1128,64 @@ export default function POSPage() {
                       : 0;
                     const total = sub + tax;
                     return (
-                      <div className="space-y-1 border-t border-border pt-3">
-                        <div className="flex justify-between text-sm">
-                          <span className="text-muted-foreground">
-                            Subtotal
-                          </span>
-                          <span>{formatPaise(sub)}</span>
-                        </div>
-                        {walkInFirm?.is_gst_registered ? (
-                          <>
-                            <div className="flex justify-between text-sm">
-                              <span className="text-muted-foreground">
-                                CGST (2.5%)
-                              </span>
-                              <span>
-                                {formatPaise(Math.round(sub * 0.025))}
-                              </span>
-                            </div>
-                            <div className="flex justify-between text-sm">
-                              <span className="text-muted-foreground">
-                                SGST (2.5%)
-                              </span>
-                              <span>
-                                {formatPaise(Math.round(sub * 0.025))}
-                              </span>
-                            </div>
-                          </>
-                        ) : (
-                          <div className="text-xs italic text-muted-foreground">
-                            Not GST registered — no tax applicable
+                      <>
+                        <div className="space-y-1 border-t border-border pt-3">
+                          <div className="flex justify-between text-sm">
+                            <span className="text-muted-foreground">
+                              Subtotal
+                            </span>
+                            <span>{formatPaise(sub)}</span>
                           </div>
-                        )}
-                        {walkInDiscount > 0 && (
-                          <div className="flex justify-between text-sm text-green-600">
-                            <span>Discount</span>
-                            <span>-{formatPaise(walkInDiscount)}</span>
+                          {walkInFirm?.is_gst_registered ? (
+                            <>
+                              <div className="flex justify-between text-sm">
+                                <span className="text-muted-foreground">
+                                  CGST (2.5%)
+                                </span>
+                                <span>
+                                  {formatPaise(Math.round(sub * 0.025))}
+                                </span>
+                              </div>
+                              <div className="flex justify-between text-sm">
+                                <span className="text-muted-foreground">
+                                  SGST (2.5%)
+                                </span>
+                                <span>
+                                  {formatPaise(Math.round(sub * 0.025))}
+                                </span>
+                              </div>
+                            </>
+                          ) : (
+                            <div className="text-xs italic text-muted-foreground">
+                              Not GST registered — no tax applicable
+                            </div>
+                          )}
+                          {walkInDiscount > 0 && (
+                            <div className="flex justify-between text-sm text-green-600">
+                              <span>Discount</span>
+                              <span>-{formatPaise(walkInDiscount)}</span>
+                            </div>
+                          )}
+                          <div className="mt-2 flex justify-between border-t border-border pt-2 text-lg font-bold">
+                            <span>Total</span>
+                            <span className="text-gold-700">
+                              {formatPaise(total)}
+                            </span>
                           </div>
-                        )}
-                        <div className="mt-2 flex justify-between border-t border-border pt-2 text-lg font-bold">
-                          <span>Total</span>
-                          <span className="text-gold-700">
-                            {formatPaise(total)}
-                          </span>
                         </div>
-                      </div>
+                        <div className="mt-3">
+                          <label className="mb-2 block text-sm font-medium">
+                            Payment Method
+                          </label>
+                          <SplitPaymentInput
+                            lines={walkInPaymentLines}
+                            onChange={setWalkInPaymentLines}
+                            totalPaise={total}
+                          />
+                        </div>
+                      </>
                     );
                   })()}
-
-                  <div>
-                    <label className="mb-2 block text-sm font-medium">
-                      Payment Method
-                    </label>
-                    <PaymentSelector
-                      value={walkInPayment}
-                      onChange={setWalkInPayment}
-                    />
-                  </div>
 
                   <Button
                     onClick={generateWalkInBill}
@@ -1335,7 +1353,7 @@ export default function POSPage() {
                             <button
                               onClick={() => {
                                 setCollectingId(inv.id);
-                                setCollectMethod("cash");
+                                setCollectPaymentLines([{ method: "cash", amount: "" }]);
                               }}
                               className="rounded p-1.5 text-green-600 transition-colors hover:bg-muted"
                               aria-label={`Collect payment for ${inv.invoice_number}`}
@@ -1368,12 +1386,13 @@ export default function POSPage() {
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <PaymentSelector
-              value={collectMethod}
-              onChange={setCollectMethod}
+            <SplitPaymentInput
+              lines={collectPaymentLines}
+              onChange={setCollectPaymentLines}
+              totalPaise={invoices.find((i) => i.id === collectingId)?.total ?? 0}
             />
             <Button
-              onClick={() => collectPayment(collectingId, collectMethod)}
+              onClick={() => collectPayment(collectingId, invoices.find((i) => i.id === collectingId)?.total ?? 0)}
               className="mt-4 h-11 w-full bg-gold-500 text-ink hover:bg-gold-500/90"
             >
               <CreditCard className="mr-2 h-4 w-4" />
@@ -1550,19 +1569,19 @@ export default function POSPage() {
                       : "Payment Pending"}
                   </span>
                   {viewInvoice.payment_status !== "paid" && (
-                    <div className="flex gap-2">
-                      {(["cash", "card", "upi"] as const).map((m) => (
-                        <Button
-                          key={m}
-                          size="sm"
-                          variant="outline"
-                          onClick={() => collectPayment(viewInvoice.id, m)}
-                          className="capitalize"
-                        >
-                          {m}
-                        </Button>
-                      ))}
-                    </div>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setCollectingId(viewInvoice.id);
+                        setCollectPaymentLines([{ method: "cash", amount: "" }]);
+                        setViewInvoice(null);
+                      }}
+                      className="capitalize"
+                    >
+                      <CreditCard className="mr-1 h-3.5 w-3.5" />
+                      Collect Payment
+                    </Button>
                   )}
                 </div>
               </div>
