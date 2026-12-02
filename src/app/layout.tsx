@@ -4,8 +4,6 @@ import { Geist, Geist_Mono } from "next/font/google";
 import { Cormorant_Garamond } from "next/font/google";
 import "./globals.css";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { BranchProvider } from "@/components/providers/branch-provider";
-
 import { ToastProvider } from "@/components/providers/toast-provider";
 import { Shell } from "@/components/layout/shell";
 
@@ -44,9 +42,7 @@ export default function RootLayout({
         <TooltipProvider>
           <ToastProvider>
             <Suspense>
-              <Shell>
-                <BranchProvider>{children}</BranchProvider>
-              </Shell>
+              <Shell>{children}</Shell>
             </Suspense>
           </ToastProvider>
         </TooltipProvider>

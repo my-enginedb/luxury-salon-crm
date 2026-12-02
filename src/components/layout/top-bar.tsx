@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
@@ -15,33 +15,166 @@ import {
   UserCog,
   ClipboardCheck,
   CreditCard,
-  Package,
   BarChart3,
-  Megaphone,
+  Package,
   Settings,
+  ChevronDown,
+  Wallet,
+  Receipt,
+  BookOpen,
+  FileText,
+  DollarSign,
+  Landmark,
+  PieChart,
+  Award,
+  CalendarClock,
+  TrendingUp,
+  Plus,
+  UserPlus,
 } from "lucide-react";
+import {
+  useWindowManager,
+  type ModuleId,
+} from "@/components/workspace/window-manager-provider";
 
-const SOON = new Set(["/marketing"]);
+const NAV_BTN =
+  "flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-500";
+const NAV_ACTIVE = "bg-gold-500 text-sidebar";
+const NAV_IDLE =
+  "text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-foreground";
 
-const navItems = [
-  { label: "Appointments", href: "/", icon: Calendar },
-  { label: "Clients", href: "/clients", icon: Users },
-  { label: "Services", href: "/services", icon: Scissors },
-  { label: "Staff", href: "/staff", icon: UserCog },
-  { label: "Attendance", href: "/attendance", icon: ClipboardCheck },
-  { label: "POS", href: "/pos", icon: CreditCard },
-  { label: "Inventory", href: "/inventory", icon: Package },
-  { label: "Reports", href: "/reports", icon: BarChart3 },
-  { label: "Marketing", href: "/marketing", icon: Megaphone },
-  { label: "Settings", href: "/settings", icon: Settings },
+interface DropdownItem {
+  id: ModuleId;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}
+
+const teamItems: DropdownItem[] = [
+  { id: "staff", label: "Staff Management", icon: UserCog },
+  { id: "attendance", label: "Attendance", icon: ClipboardCheck },
+  { id: "roster", label: "Staff Roster", icon: CalendarClock },
+  { id: "performance", label: "Performance", icon: TrendingUp },
+  { id: "commission", label: "Commission & Incentives", icon: Award },
 ];
+
+const accountingItems: DropdownItem[] = [
+  { id: "reports", label: "Financial Dashboard", icon: PieChart },
+  { id: "inventory", label: "Inventory", icon: Package },
+  { id: "ledgers", label: "Ledgers", icon: BookOpen },
+  { id: "gst-tax", label: "GST & Tax Reports", icon: FileText },
+];
+
+function NavDropdown({
+  label,
+  icon: Icon,
+  items,
+  hasWindow,
+}: {
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  items: DropdownItem[];
+  hasWindow: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const { openWindow } = useWindowManager();
+  const [pos, setPos] = useState({ top: 0, left: 0 });
+
+  useEffect(() => {
+    if (!open) return;
+    const handleClick = (e: MouseEvent) => {
+      if (
+        btnRef.current?.contains(e.target as Node) ||
+        menuRef.current?.contains(e.target as Node)
+      )
+        return;
+      setOpen(false);
+    };
+    document.addEventListener("mousedown", handleClick);
+    return () => document.removeEventListener("mousedown", handleClick);
+  }, [open]);
+
+  const toggle = useCallback(() => {
+    if (!open && btnRef.current) {
+      const rect = btnRef.current.getBoundingClientRect();
+      setPos({ top: rect.bottom + 4, left: rect.left });
+    }
+    setOpen((v) => !v);
+  }, [open]);
+
+  return (
+    <>
+      <button
+        ref={btnRef}
+        onClick={toggle}
+        className={cn(NAV_BTN, hasWindow ? NAV_ACTIVE : NAV_IDLE)}
+      >
+        <Icon className="h-3.5 w-3.5 shrink-0" />
+        {label}
+        <ChevronDown
+          className={cn(
+            "h-3 w-3 transition-transform",
+            open && "rotate-180"
+          )}
+        />
+      </button>
+      {open && (
+        <div
+          ref={menuRef}
+          className="fixed w-56 rounded-lg border border-border bg-popover py-1 shadow-xl"
+          style={{ top: pos.top, left: pos.left, zIndex: 20000 }}
+        >
+          {items.map((item) => (
+            <button
+              key={item.id}
+              onClick={() => {
+                openWindow(item.id, item.label, item.id);
+                setOpen(false);
+              }}
+              className="flex w-full items-center gap-2 px-3 py-2 text-xs font-medium text-popover-foreground hover:bg-muted transition-colors"
+            >
+              <item.icon className="h-3.5 w-3.5 text-muted-foreground" />
+              {item.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
 
 export function TopBar() {
   const [search, setSearch] = useState("");
   const pathname = usePathname();
+  const { openWindow, windows } = useWindowManager();
+
+  const hasTeamWindow = windows.some((w) =>
+    (["staff", "attendance", "roster", "performance", "commission"] as ModuleId[]).includes(w.id)
+  );
+  const hasAccountingWindow = windows.some((w) =>
+    (["reports", "inventory", "ledgers", "gst-tax"] as ModuleId[]).includes(w.id)
+  );
+
+  const navButton = useCallback(
+    (id: ModuleId, label: string, Icon: React.ComponentType<{ className?: string }>) => {
+      const isOpen = windows.some((w) => w.id === id);
+      return (
+        <button
+          key={id}
+          onClick={() => openWindow(id, label, id)}
+          className={cn(NAV_BTN, isOpen ? NAV_ACTIVE : NAV_IDLE)}
+        >
+          <Icon className="h-3.5 w-3.5 shrink-0" />
+          {label}
+        </button>
+      );
+    },
+    [openWindow, windows]
+  );
 
   return (
-    <header className="sticky top-0 z-40 flex h-12 items-center gap-1 border-b border-border bg-sidebar px-3">
+    <header className="sticky top-0 z-[10000] flex h-12 items-center gap-1 border-b border-border bg-sidebar px-3">
       {/* Logo */}
       <Link href="/" className="flex items-center gap-2 mr-2 shrink-0">
         <svg viewBox="0 0 40 40" className="h-7 w-7" aria-hidden="true">
@@ -62,38 +195,72 @@ export function TopBar() {
       </Link>
 
       {/* Navigation */}
-      <nav className="flex items-center gap-0.5 overflow-x-auto" aria-label="Main navigation">
-        {navItems.map((item) => {
-          const isActive =
-            item.href === "/"
-              ? pathname === "/"
-              : pathname.startsWith(item.href);
-          const isSoon = SOON.has(item.href);
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              aria-current={isActive ? "page" : undefined}
-              className={cn(
-                "flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-500",
-                isActive
-                  ? "bg-gold-500 text-sidebar"
-                  : "text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-foreground"
-              )}
-            >
-              <item.icon className="h-3.5 w-3.5 shrink-0" />
-              {item.label}
-              {isSoon && (
-                <span className="rounded bg-amber-500/20 px-1 py-0.5 text-[8px] font-bold uppercase leading-none text-amber-400">
-                  Soon
-                </span>
-              )}
-            </Link>
-          );
-        })}
+      <nav
+        className="flex items-center gap-0.5 overflow-x-auto"
+        aria-label="Main navigation"
+      >
+        {/* Appointments — always home, uses regular link */}
+        <Link
+          href="/"
+          aria-current={pathname === "/" ? "page" : undefined}
+          className={cn(
+            NAV_BTN,
+            pathname === "/" ? NAV_ACTIVE : NAV_IDLE
+          )}
+        >
+          <Calendar className="h-3.5 w-3.5 shrink-0" />
+          Appointments
+        </Link>
+
+        {/* Clients — opens popup */}
+        {navButton("clients", "Clients", Users)}
+
+        {/* Services — opens popup */}
+        {navButton("services", "Services", Scissors)}
+
+        {/* Team dropdown */}
+        <NavDropdown
+          label="Team"
+          icon={UserCog}
+          items={teamItems}
+          hasWindow={hasTeamWindow}
+        />
+
+        {/* Accounting dropdown */}
+        <NavDropdown
+          label="Accounting"
+          icon={Wallet}
+          items={accountingItems}
+          hasWindow={hasAccountingWindow}
+        />
+
+        {/* POS — opens popup */}
+        {navButton("pos", "POS / Billing", CreditCard)}
+
+        {/* Settings — opens popup */}
+        <button
+          onClick={() => openWindow("settings", "Settings & Masters", "settings")}
+          className={cn(
+            NAV_BTN,
+            windows.some((w) => w.id === "settings") ? NAV_ACTIVE : NAV_IDLE
+          )}
+        >
+          <Settings className="h-3.5 w-3.5 shrink-0" />
+        </button>
       </nav>
 
       <div className="flex-1" />
+
+      {/* Quick actions */}
+      <div className="flex items-center gap-1 mr-2 shrink-0">
+        <Link
+          href="/"
+          className="flex items-center gap-1 rounded-md bg-gold-500 px-2 py-1 text-[10px] font-semibold text-sidebar transition-colors hover:bg-gold-500/90"
+        >
+          <Plus className="h-3 w-3" />
+          Walk-in
+        </Link>
+      </div>
 
       {/* Search + Actions */}
       <div className="flex items-center gap-2 shrink-0">
