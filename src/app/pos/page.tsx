@@ -41,7 +41,7 @@ interface BillableAppointment {
   start_time: string;
   end_time: string;
   duration: number;
-  services: { service_id: string; name: string; price: number; charged_price: number }[];
+  services: { service_id: string; name: string; price: number; charged_price: number; sac_code?: string }[];
 }
 
 interface InvoiceRecord {
@@ -708,7 +708,7 @@ export default function POSPage() {
                       {billingAppt.services.map((s, i) => (
                         <tr key={i} className="border-b border-border/40">
                           <td className="py-2">{s.name}</td>
-                          <td className="py-2 font-mono text-xs text-muted-foreground">—</td>
+                          <td className="py-2 font-mono text-xs text-muted-foreground">{s.sac_code ?? "—"}</td>
                           <td className="py-2 text-right">
                             {formatPaise(s.charged_price)}
                           </td>

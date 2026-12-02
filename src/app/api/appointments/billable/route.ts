@@ -25,13 +25,13 @@ export async function GET(req: NextRequest) {
     const { data: svcRows } = await sb
       .from("salon_appointment_services")
       .select(
-        "appointment_id, service_id, price, salon_services!service_id(name, price)",
+        "appointment_id, service_id, price, salon_services!service_id(name, price, salon_service_categories!category_id(sac_code))",
       )
       .in("appointment_id", apptIds);
 
     const svcMap = new Map<
       string,
-      { service_id: string; name: string; price: number; charged_price: number }[]
+      { service_id: string; name: string; price: number; charged_price: number; sac_code: string }[]
     >();
     for (const row of svcRows ?? []) {
       const aId = row.appointment_id as string;
@@ -39,12 +39,15 @@ export async function GET(req: NextRequest) {
       const svc = (row.salon_services as unknown) as {
         name: string;
         price: number;
+        salon_service_categories: { sac_code: string | null } | null;
       } | null;
       svcMap.get(aId)!.push({
         service_id: row.service_id as string,
         name: svc?.name ?? "",
         price: svc?.price ?? 0,
         charged_price: row.price as number,
+        // Same fallback as POST /api/invoices so the preview matches the saved invoice.
+        sac_code: svc?.salon_service_categories?.sac_code ?? "999729",
       });
     }
     for (const a of appointments ?? []) {

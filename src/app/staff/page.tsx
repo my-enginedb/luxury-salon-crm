@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { Plus, Phone, Building2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useBranch } from "@/components/providers/branch-provider";
@@ -60,7 +61,7 @@ export default function StaffPage() {
         ))}
         {!loading && staff.map((s) => (
           <div key={s.id} className="rounded-xl border border-border bg-card p-5 hover:shadow-md transition-shadow">
-            <div className="mb-4 flex items-center gap-3">
+            <Link href={`/staff/${s.id}`} className="mb-4 flex items-center gap-3 group">
               <div
                 className="flex h-12 w-12 items-center justify-center rounded-full text-ink text-lg font-bold"
                 style={{ backgroundColor: s.color }}
@@ -68,10 +69,10 @@ export default function StaffPage() {
                 {s.first_name[0]}
               </div>
               <div>
-                <h3 className="font-semibold">{s.name}</h3>
+                <h3 className="font-semibold group-hover:text-gold-500 transition-colors">{s.name}</h3>
                 <p className="text-sm text-muted-foreground">{s.designation || s.role}</p>
               </div>
-            </div>
+            </Link>
 
             <div className="space-y-2 text-sm">
               <div className="flex items-center justify-between">

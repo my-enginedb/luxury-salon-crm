@@ -349,11 +349,11 @@ function DashboardTab({ data }: { data: DashboardData | null }) {
               <p className="text-lg font-bold">{formatPaise(netRevenue)}</p>
             </div>
             <div>
-              <p className="text-sm text-muted-foreground">CGST (9%)</p>
+              <p className="text-sm text-muted-foreground">CGST (2.5%)</p>
               <p className="text-lg font-bold">{formatPaise(data.revenue.total_cgst)}</p>
             </div>
             <div>
-              <p className="text-sm text-muted-foreground">SGST (9%)</p>
+              <p className="text-sm text-muted-foreground">SGST (2.5%)</p>
               <p className="text-lg font-bold">{formatPaise(data.revenue.total_sgst)}</p>
             </div>
             <div>

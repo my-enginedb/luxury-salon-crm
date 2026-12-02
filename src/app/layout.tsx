@@ -44,11 +44,11 @@ export default function RootLayout({
         <TooltipProvider>
           <ToastProvider>
             <SidebarProvider>
-              <Shell>
-                <Suspense>
+              <Suspense>
+                <Shell>
                   <BranchProvider>{children}</BranchProvider>
-                </Suspense>
-              </Shell>
+                </Shell>
+              </Suspense>
             </SidebarProvider>
           </ToastProvider>
         </TooltipProvider>
