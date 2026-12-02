@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { Plus, Search, Phone, Calendar as CalendarIcon, User, ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ClientDetailDialog } from "@/components/clients/client-detail-dialog";
 import { useToast } from "@/components/providers/toast-provider";
 import type { Client } from "@/lib/types";
 import { formatPhone } from "@/lib/format";
@@ -31,7 +31,7 @@ export default function ClientsPage() {
   const [saving, setSaving] = useState(false);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [refreshKey, setRefreshKey] = useState(0);
-  const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
+
 
   useEffect(() => {
     const params = new URLSearchParams();
@@ -181,14 +181,14 @@ export default function ClientsPage() {
               </tr>
             ))}
             {!loading && clients.map((c) => (
-              <tr key={c.id} onClick={() => setSelectedClientId(c.id)} className="border-b border-border/40 hover:bg-muted/30 transition-colors cursor-pointer">
+              <tr key={c.id} className="group border-b border-border/40 hover:bg-muted/30 transition-colors">
                 <td className="px-5 py-3">
-                  <div className="flex items-center gap-3">
+                  <Link href={`/clients/${c.id}`} className="flex items-center gap-3">
                     <div className="flex h-9 w-9 items-center justify-center rounded-full bg-gold-500/20 text-gold-700">
                       <User className="h-4 w-4" />
                     </div>
-                    <span className="font-medium">{c.name}</span>
-                  </div>
+                    <span className="font-medium group-hover:text-gold-500 transition-colors">{c.name}</span>
+                  </Link>
                 </td>
                 <td className="px-5 py-3">
                   <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -252,11 +252,6 @@ export default function ClientsPage() {
         </div>
       )}
 
-      <ClientDetailDialog
-        clientId={selectedClientId}
-        open={selectedClientId !== null}
-        onOpenChange={(open) => { if (!open) setSelectedClientId(null); }}
-      />
     </div>
   );
 }

@@ -93,6 +93,58 @@ export async function GET(_req: NextRequest, { params }: Params) {
   });
 }
 
+export async function PATCH(req: NextRequest, { params }: Params) {
+  const { id } = await params;
+  const sb = getSupabase();
+  const tid = tenantId();
+
+  const body = await req.json();
+  const allowed = ["name", "phone", "email", "gender", "notes"] as const;
+  const updates: Record<string, unknown> = {};
+  for (const key of allowed) {
+    if (key in body) updates[key] = body[key];
+  }
+
+  if (Object.keys(updates).length === 0) {
+    return NextResponse.json({ error: "No valid fields" }, { status: 400 });
+  }
+
+  if (updates.phone) {
+    let ph = String(updates.phone).replace(/\D/g, "");
+    if (ph.length === 10) ph = "91" + ph;
+    if (!ph.startsWith("91") || ph.length !== 12) {
+      return NextResponse.json({ error: "Invalid phone number" }, { status: 400 });
+    }
+    updates.phone = "+" + ph;
+
+    const { data: dup } = await sb
+      .from("salon_clients")
+      .select("id")
+      .eq("tenant_id", tid)
+      .eq("phone", updates.phone)
+      .neq("id", id)
+      .maybeSingle();
+
+    if (dup) {
+      return NextResponse.json({ error: "Phone number already in use" }, { status: 409 });
+    }
+  }
+
+  const { data, error } = await sb
+    .from("salon_clients")
+    .update(updates)
+    .eq("id", id)
+    .eq("tenant_id", tid)
+    .select()
+    .single();
+
+  if (error || !data) {
+    return NextResponse.json({ error: "Update failed" }, { status: 500 });
+  }
+
+  return NextResponse.json(data);
+}
+
 export async function POST(req: NextRequest, { params }: Params) {
   const { id: clientId } = await params;
   const sb = getSupabase();
