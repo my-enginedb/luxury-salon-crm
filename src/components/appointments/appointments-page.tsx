@@ -171,80 +171,91 @@ export default function AppointmentsPage() {
   if (!date) return null;
 
   return (
-    <div className="flex flex-col" style={{ height: "calc(100vh - 64px - 48px)" }}>
-      {/* Header */}
-      <div className="mb-3 flex items-center justify-between">
-        <h1 className="text-2xl font-bold">Appointments</h1>
-        <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            onClick={() => {
-              setPrefillStaffId(undefined);
-              setPrefillTime(undefined);
-              setWalkInMode(true);
-              setShowNewAppt(true);
-            }}
+    <div className="flex flex-col -mt-3 -mb-3" style={{ height: "calc(100vh - 64px - 24px)" }}>
+      {/* Row 1: Branch, Date, spacer, action buttons */}
+      <div className="mb-1 flex items-center gap-2">
+        <select
+          value={selectedBranch}
+          onChange={(e) => setSelectedBranch(e.target.value)}
+          className="rounded-md border border-border bg-card px-2 py-1 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-500"
+        >
+          {branches.map((b) => (
+            <option key={b.id} value={b.id}>{b.name}</option>
+          ))}
+        </select>
+
+        <div className="flex items-center gap-1">
+          <button
+            onClick={() => setDate(subDays(date, 1))}
+            className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-accent transition-colors"
+            aria-label="Previous day"
           >
-            <UserPlus className="mr-2 h-4 w-4" />
-            Walk-in
-          </Button>
-          <Button
-            onClick={() => {
-              setPrefillStaffId(undefined);
-              setPrefillTime(undefined);
-              setWalkInMode(false);
-              setShowNewAppt(true);
-            }}
-            className="bg-gold-500 text-ink hover:bg-gold-500/90"
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+          <span className="text-sm font-semibold whitespace-nowrap">
+            {isToday(date) ? "Today" : format(date, "EEE")},{" "}
+            {format(date, "d MMM yyyy")}
+          </span>
+          <button
+            onClick={() => setDate(addDays(date, 1))}
+            className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-accent transition-colors"
+            aria-label="Next day"
           >
-            <Plus className="mr-2 h-4 w-4" />
-            New Appointment
-          </Button>
+            <ChevronRight className="h-4 w-4" />
+          </button>
         </div>
+
+        <div className="flex-1" />
+
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-7 text-xs"
+          onClick={() => {
+            setPrefillStaffId(undefined);
+            setPrefillTime(undefined);
+            setWalkInMode(true);
+            setShowNewAppt(true);
+          }}
+        >
+          <UserPlus className="mr-1 h-3.5 w-3.5" />
+          Walk-in
+        </Button>
+        <Button
+          size="sm"
+          className="h-7 text-xs bg-gold-500 text-ink hover:bg-gold-500/90"
+          onClick={() => {
+            setPrefillStaffId(undefined);
+            setPrefillTime(undefined);
+            setWalkInMode(false);
+            setShowNewAppt(true);
+          }}
+        >
+          <Plus className="mr-1 h-3.5 w-3.5" />
+          New
+        </Button>
       </div>
 
-      {/* Branch Selector & Date Navigation & View Tabs */}
-      <div className="mb-3 flex items-center justify-between">
-        <div className="flex items-center gap-4">
-          <select
-            value={selectedBranch}
-            onChange={(e) => setSelectedBranch(e.target.value)}
-            className="rounded-lg border border-border bg-card px-3 py-1.5 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-500"
-          >
-            {branches.map((b) => (
-              <option key={b.id} value={b.id}>{b.name}</option>
-            ))}
-          </select>
-
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => setDate(subDays(date, 1))}
-              className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-accent transition-colors"
-              aria-label="Previous day"
-            >
-              <ChevronLeft className="h-5 w-5" />
-            </button>
-            <span className="text-lg font-semibold">
-              {isToday(date) ? "Today" : format(date, "EEE")},{" "}
-              {format(date, "d MMM yyyy")}
-            </span>
-            <button
-              onClick={() => setDate(addDays(date, 1))}
-              className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-accent transition-colors"
-              aria-label="Next day"
-            >
-              <ChevronRight className="h-5 w-5" />
-            </button>
-          </div>
+      {/* Row 2: Stats, spacer, View tabs */}
+      <div className="mb-1 flex items-center gap-2">
+        <div className="flex items-center gap-1">
+          <StatBadge icon={<CalendarIcon className="h-3.5 w-3.5 text-gold-700" />} value={stats.total} onClick={() => setListFilter("all")} />
+          <StatBadge icon={<Clock className="h-3.5 w-3.5 text-amber-600" />} value={stats.upcoming} onClick={() => setListFilter("upcoming")} />
+          <StatBadge icon={<UserCheck className="h-3.5 w-3.5 text-blue-600" />} value={stats.checked_in} onClick={() => setListFilter("checked_in")} />
+          <StatBadge icon={<Play className="h-3 w-3 text-violet-600 fill-violet-600" />} value={stats.in_service} onClick={() => setListFilter("in_progress")} />
+          <StatBadge icon={<CheckCircle2 className="h-3.5 w-3.5 text-green-600" />} value={stats.completed} onClick={() => setListFilter("completed")} />
+          <StatBadge icon={<XCircle className="h-3.5 w-3.5 text-red-500" />} value={stats.no_show} onClick={() => setListFilter("no_show")} />
         </div>
 
-        <div className="flex gap-1 rounded-lg bg-muted p-1">
+        <div className="flex-1" />
+
+        <div className="flex gap-0.5 rounded-md bg-muted p-0.5">
           {(["Day", "Week", "Staff", "Room"] as const).map((mode) => (
             <button
               key={mode}
               onClick={() => setViewMode(mode)}
               className={cn(
-                "rounded-md px-4 py-1.5 text-sm font-medium transition-colors",
+                "rounded px-3 py-1 text-xs font-medium transition-colors",
                 viewMode === mode
                   ? "bg-gold-500 text-ink shadow-sm"
                   : "text-muted-foreground hover:text-foreground"
@@ -254,16 +265,6 @@ export default function AppointmentsPage() {
             </button>
           ))}
         </div>
-      </div>
-
-      {/* Stats Bar */}
-      <div className="mb-3 grid grid-cols-3 gap-3 sm:grid-cols-6">
-        <StatCard icon={<CalendarIcon className="h-5 w-5 text-gold-700" />} label="Bookings" value={stats.total} onClick={() => setListFilter("all")} />
-        <StatCard icon={<Clock className="h-5 w-5 text-amber-600" />} label="Upcoming" value={stats.upcoming} onClick={() => setListFilter("upcoming")} />
-        <StatCard icon={<UserCheck className="h-5 w-5 text-blue-600" />} label="Checked In" value={stats.checked_in} onClick={() => setListFilter("checked_in")} />
-        <StatCard icon={<Play className="h-5 w-5 text-violet-600 fill-violet-600" />} label="In Service" value={stats.in_service} onClick={() => setListFilter("in_progress")} />
-        <StatCard icon={<CheckCircle2 className="h-5 w-5 text-green-600" />} label="Completed" value={stats.completed} onClick={() => setListFilter("completed")} />
-        <StatCard icon={<XCircle className="h-5 w-5 text-red-600" />} label="No Show" value={stats.no_show} onClick={() => setListFilter("no_show")} />
       </div>
 
       {/* Day View Grid — CSS Grid */}
@@ -453,18 +454,15 @@ export default function AppointmentsPage() {
   );
 }
 
-function StatCard({ icon, label, value, onClick }: { icon: React.ReactNode; label: string; value: number; onClick?: () => void }) {
+function StatBadge({ icon, value, onClick }: { icon: React.ReactNode; value: number; onClick?: () => void }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="flex items-center gap-2.5 rounded-lg border border-border bg-card px-3 py-2 text-left transition-all cursor-pointer hover:border-gold-500/50 hover:bg-muted/30"
+      className="flex items-center gap-1 rounded-md border border-border/50 bg-card px-1.5 py-0.5 text-left transition-all cursor-pointer hover:border-gold-500/50 hover:bg-muted/30"
     >
       {icon}
-      <div>
-        <span className="text-xl font-bold">{value}</span>
-        <span className="ml-1.5 text-sm text-muted-foreground">{label}</span>
-      </div>
+      <span className="text-sm font-bold leading-none">{value}</span>
     </button>
   );
 }
