@@ -273,7 +273,13 @@ export async function POST(req: NextRequest) {
     cgst: line.cgst,
     sgst: line.sgst,
   }));
-  await sb.from("salon_invoice_items").insert(itemInserts);
+  const { error: itemsErr } = await sb.from("salon_invoice_items").insert(itemInserts);
+  if (itemsErr) {
+    return NextResponse.json(
+      { error: itemsErr.message },
+      { status: 500 },
+    );
+  }
 
   if (payments.length > 0) {
     const paymentInserts = payments.map((p) => ({
@@ -283,7 +289,13 @@ export async function POST(req: NextRequest) {
       method: p.method,
       amount: p.amount,
     }));
-    await sb.from("salon_payments").insert(paymentInserts);
+    const { error: payErr } = await sb.from("salon_payments").insert(paymentInserts);
+    if (payErr) {
+      return NextResponse.json(
+        { error: payErr.message },
+        { status: 500 },
+      );
+    }
   }
 
   if (appointment_id) {

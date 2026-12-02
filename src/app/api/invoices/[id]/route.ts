@@ -53,7 +53,10 @@ export async function PATCH(
       method: p.method,
       amount: p.amount,
     }));
-    await sb.from("salon_payments").insert(paymentInserts);
+    const { error: payErr } = await sb.from("salon_payments").insert(paymentInserts);
+    if (payErr) {
+      return NextResponse.json({ error: payErr.message }, { status: 500 });
+    }
 
     const { data: allPayments } = await sb
       .from("salon_payments")
@@ -77,16 +80,21 @@ export async function PATCH(
       ? payments[0].method
       : "split";
 
-    await sb
+    const { error: updateErr } = await sb
       .from("salon_invoices")
       .update({
         payment_method: primaryMethod,
         payment_status: isPaid ? "paid" : "partial",
+        amount_paid: paidTotal,
+        amount_due: Math.max(0, invoiceTotal - paidTotal),
         paid_at: isPaid ? new Date().toISOString() : null,
       })
       .eq("id", id);
+    if (updateErr) {
+      return NextResponse.json({ error: updateErr.message }, { status: 500 });
+    }
   } else if (payment_method) {
-    await sb
+    const { error: updateErr } = await sb
       .from("salon_invoices")
       .update({
         payment_method,
@@ -94,11 +102,17 @@ export async function PATCH(
         paid_at: new Date().toISOString(),
       })
       .eq("id", id);
+    if (updateErr) {
+      return NextResponse.json({ error: updateErr.message }, { status: 500 });
+    }
   } else if (payment_status) {
-    await sb
+    const { error: updateErr } = await sb
       .from("salon_invoices")
       .update({ payment_status })
       .eq("id", id);
+    if (updateErr) {
+      return NextResponse.json({ error: updateErr.message }, { status: 500 });
+    }
   }
 
   return NextResponse.json({ success: true });
