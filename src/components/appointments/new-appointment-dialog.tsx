@@ -10,7 +10,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { X, AlertTriangle, Check } from "lucide-react";
+import { X, AlertTriangle, Check, Search } from "lucide-react";
 import type { Staff, Service } from "@/lib/types";
 import { formatPaise } from "@/lib/types";
 import { useToast } from "@/components/providers/toast-provider";
@@ -24,6 +24,7 @@ interface Props {
   onCreated: () => void;
   prefillStaffId?: string;
   prefillTime?: string;
+  prefillWalkIn?: boolean;
 }
 
 interface ValidationErrors {
@@ -50,6 +51,7 @@ export function NewAppointmentDialog({
   onCreated,
   prefillStaffId,
   prefillTime,
+  prefillWalkIn,
 }: Props) {
   const { toast } = useToast();
   const [services, setServices] = useState<Service[]>([]);
@@ -74,6 +76,8 @@ export function NewAppointmentDialog({
     key: string;
     clashes: ClashInfo[];
   } | null>(null);
+  const [serviceSearch, setServiceSearch] = useState("");
+  const [isWalkIn, setIsWalkIn] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -82,10 +86,18 @@ export function NewAppointmentDialog({
       .then((data: Service[]) => {
         setServices(data);
         if (prefillStaffId) setSelectedStaff(prefillStaffId);
-        if (prefillTime) setStartTime(prefillTime);
+        if (prefillTime) {
+          setStartTime(prefillTime);
+        } else if (prefillWalkIn) {
+          const now = new Date();
+          const hh = String(now.getHours()).padStart(2, "0");
+          const mm = String(Math.floor(now.getMinutes() / 15) * 15).padStart(2, "0");
+          setStartTime(`${hh}:${mm}`);
+        }
         setAppointmentDate(date);
+        if (prefillWalkIn) setIsWalkIn(true);
       });
-  }, [open, prefillStaffId, prefillTime, date]);
+  }, [open, prefillStaffId, prefillTime, prefillWalkIn, date]);
 
   useEffect(() => {
     const promise =
@@ -163,7 +175,7 @@ export function NewAppointmentDialog({
     return data.clashes.length === 0;
   };
 
-  const handleSubmit = async () => {
+  const handleSubmit = async (keepOpen = false) => {
     const errs = validate();
     setErrors(errs);
     if (Object.keys(errs).length > 0) return;
@@ -220,6 +232,7 @@ export function NewAppointmentDialog({
           start_time: startTime,
           end_time: endTime,
           duration: totalDuration,
+          type: isWalkIn ? "walk_in" : "booked",
           services: pickedServices.map((s) => ({ id: s.id, price: s.price })),
         }),
       });
@@ -235,9 +248,18 @@ export function NewAppointmentDialog({
         return;
       }
 
-      onOpenChange(false);
-      resetForm();
+      toast("Appointment booked", "success");
       onCreated();
+
+      if (keepOpen) {
+        setSelectedServices([]);
+        setServiceSearch("");
+        setStartTime(endTime || startTime);
+        setClashResult(null);
+      } else {
+        onOpenChange(false);
+        resetForm();
+      }
     } catch {
       toast("Network error — please try again", "error");
     } finally {
@@ -256,12 +278,21 @@ export function NewAppointmentDialog({
     setNewClientPhone("");
     setErrors({});
     setClashResult(null);
+    setServiceSearch("");
+    setIsWalkIn(false);
   };
 
-  // Group services by category
+  // Group services by category, filtered by search
+  const searchLower = serviceSearch.toLowerCase();
   const servicesByCategory = services.reduce<
     Record<string, { category: string; items: Service[] }>
   >((acc, s) => {
+    if (
+      serviceSearch &&
+      !s.name.toLowerCase().includes(searchLower) &&
+      !(s.category_name ?? "").toLowerCase().includes(searchLower)
+    )
+      return acc;
     const cat = s.category_name ?? "Other";
     if (!acc[cat]) acc[cat] = { category: cat, items: [] };
     acc[cat].items.push(s);
@@ -272,7 +303,7 @@ export function NewAppointmentDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>New Appointment</DialogTitle>
+          <DialogTitle>{isWalkIn ? "Walk-in Booking" : "New Appointment"}</DialogTitle>
         </DialogHeader>
 
         <div className="space-y-4 pt-2">
@@ -358,6 +389,17 @@ export function NewAppointmentDialog({
             </div>
           )}
 
+          {/* Walk-in toggle */}
+          <label className="flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={isWalkIn}
+              onChange={(e) => setIsWalkIn(e.target.checked)}
+              className="h-4 w-4 rounded border-input accent-gold-500"
+            />
+            <span className="text-sm font-medium">Walk-in</span>
+          </label>
+
           {/* Staff */}
           <div className="space-y-2">
             <Label>Staff</Label>
@@ -381,6 +423,15 @@ export function NewAppointmentDialog({
           {/* Services — multi-select grouped by category */}
           <div className="space-y-2">
             <Label>Services</Label>
+            <div className="relative">
+              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+              <Input
+                placeholder="Search services..."
+                value={serviceSearch}
+                onChange={(e) => setServiceSearch(e.target.value)}
+                className="pl-8"
+              />
+            </div>
             <div className="max-h-48 overflow-y-auto rounded-lg border p-2 space-y-3">
               {Object.values(servicesByCategory).map((group) => (
                 <div key={group.category}>
@@ -533,7 +584,14 @@ export function NewAppointmentDialog({
               Cancel
             </Button>
             <Button
-              onClick={handleSubmit}
+              variant="outline"
+              onClick={() => handleSubmit(true)}
+              disabled={saving}
+            >
+              Book &amp; Continue
+            </Button>
+            <Button
+              onClick={() => handleSubmit(false)}
               disabled={saving}
               className="bg-gold-500 text-ink hover:bg-gold-500/90"
             >

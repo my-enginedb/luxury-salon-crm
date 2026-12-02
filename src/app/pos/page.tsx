@@ -134,33 +134,128 @@ function DiscountControl({
   );
 }
 
-function PaymentSelector({
-  value,
+interface PaymentLine {
+  method: string;
+  amount: string;
+}
+
+const PAY_METHODS = [
+  { key: "cash", label: "Cash", icon: Banknote },
+  { key: "card", label: "Card", icon: CreditCard },
+  { key: "upi", label: "UPI", icon: Smartphone },
+] as const;
+
+function SplitPaymentInput({
+  lines,
   onChange,
+  totalPaise,
 }: {
-  value: string;
-  onChange: (v: string) => void;
+  lines: PaymentLine[];
+  onChange: (lines: PaymentLine[]) => void;
+  totalPaise: number;
 }) {
-  return (
-    <div className="flex gap-2">
-      {[
-        { key: "cash", label: "Cash", icon: Banknote },
-        { key: "card", label: "Card", icon: CreditCard },
-        { key: "upi", label: "UPI", icon: Smartphone },
-      ].map(({ key, label, icon: Icon }) => (
+  const isSingle = lines.length === 1 && !lines[0].amount;
+
+  const updateLine = (idx: number, field: keyof PaymentLine, value: string) =>
+    onChange(lines.map((l, i) => (i === idx ? { ...l, [field]: value } : l)));
+
+  const addLine = () => {
+    const used = new Set(lines.map((l) => l.method));
+    const next = PAY_METHODS.find((m) => !used.has(m.key))?.key ?? "cash";
+    onChange([...lines, { method: next, amount: "" }]);
+  };
+
+  const removeLine = (idx: number) => onChange(lines.filter((_, i) => i !== idx));
+
+  const fillRemaining = (idx: number) => {
+    const other = lines.reduce(
+      (s, l, i) => s + (i !== idx ? (parseFloat(l.amount) || 0) * 100 : 0),
+      0,
+    );
+    updateLine(idx, "amount", (Math.max(0, totalPaise - other) / 100).toString());
+  };
+
+  if (isSingle) {
+    return (
+      <div className="space-y-2">
+        <div className="flex flex-wrap gap-2">
+          {PAY_METHODS.map(({ key, label, icon: Icon }) => (
+            <button
+              key={key}
+              onClick={() => onChange([{ method: key, amount: "" }])}
+              className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2.5 text-sm font-medium transition-colors ${
+                lines[0].method === key
+                  ? "border-gold-500 bg-gold-500/10 text-gold-700"
+                  : "border-border hover:bg-muted"
+              }`}
+            >
+              <Icon className="h-4 w-4" />
+              {label}
+            </button>
+          ))}
+        </div>
         <button
-          key={key}
-          onClick={() => onChange(key)}
-          className={`flex flex-1 items-center justify-center gap-2 rounded-lg border px-3 py-2.5 text-sm font-medium transition-colors ${
-            value === key
-              ? "border-gold-500 bg-gold-500/10 text-gold-700"
-              : "border-border hover:bg-muted"
-          }`}
+          type="button"
+          onClick={() => {
+            const first = lines[0].method;
+            const second = PAY_METHODS.find((m) => m.key !== first)?.key ?? "card";
+            onChange([
+              { method: first, amount: "" },
+              { method: second, amount: "" },
+            ]);
+          }}
+          className="text-xs text-gold-700 hover:underline font-medium"
         >
-          <Icon className="h-4 w-4" />
-          {label}
+          + Split Payment
         </button>
+      </div>
+    );
+  }
+
+  const paidTotal = lines.reduce((s, l) => s + (parseFloat(l.amount) || 0) * 100, 0);
+  const due = Math.max(0, totalPaise - paidTotal);
+
+  return (
+    <div className="space-y-2">
+      {lines.map((line, idx) => (
+        <div key={idx} className="flex items-center gap-2">
+          <select
+            value={line.method}
+            onChange={(e) => updateLine(idx, "method", e.target.value)}
+            className="h-9 rounded-md border border-input bg-background px-2 text-sm flex-1"
+          >
+            {PAY_METHODS.map((m) => (
+              <option key={m.key} value={m.key}>{m.label}</option>
+            ))}
+          </select>
+          <div className="relative flex-1">
+            <span className="absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground text-sm">₹</span>
+            <input
+              type="number"
+              placeholder="0"
+              value={line.amount}
+              onChange={(e) => updateLine(idx, "amount", e.target.value)}
+              onFocus={() => { if (!line.amount) fillRemaining(idx); }}
+              className="h-9 w-full rounded-md border border-input bg-background pl-6 pr-2 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-gold-500"
+            />
+          </div>
+          {lines.length > 1 && (
+            <button type="button" onClick={() => removeLine(idx)} className="text-muted-foreground hover:text-red-500 transition-colors">
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </div>
       ))}
+      <div className="flex items-center justify-between">
+        {lines.length < PAY_METHODS.length && (
+          <button type="button" onClick={addLine} className="text-xs text-gold-700 hover:underline font-medium">
+            + Add Method
+          </button>
+        )}
+        <span className={`text-xs font-medium ${due > 0 ? "text-amber-600" : "text-green-600"}`}>
+          {due > 0 ? `Due: ${formatPaise(due)}` : "Fully covered"}
+        </span>
+      </div>
     </div>
   );
 }
@@ -180,7 +275,7 @@ export default function POSPage() {
   );
   const [discountMode, setDiscountMode] = useState<DiscountMode>("flat");
   const [discountInput, setDiscountInput] = useState("");
-  const [paymentMethod, setPaymentMethod] = useState<string>("cash");
+  const [paymentLines, setPaymentLines] = useState<PaymentLine[]>([{ method: "cash", amount: "" }]);
   const [loading, setLoading] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
 
@@ -193,7 +288,7 @@ export default function POSPage() {
   const [walkInDiscountMode, setWalkInDiscountMode] =
     useState<DiscountMode>("flat");
   const [walkInDiscountInput, setWalkInDiscountInput] = useState("");
-  const [walkInPayment, setWalkInPayment] = useState("cash");
+  const [walkInPaymentLines, setWalkInPaymentLines] = useState<PaymentLine[]>([{ method: "cash", amount: "" }]);
   const [walkInFirmId, setWalkInFirmId] = useState("");
   const [walkInLoading, setWalkInLoading] = useState(false);
 
@@ -207,7 +302,7 @@ export default function POSPage() {
   /* modals */
   const [viewInvoice, setViewInvoice] = useState<InvoiceRecord | null>(null);
   const [collectingId, setCollectingId] = useState<string | null>(null);
-  const [collectMethod, setCollectMethod] = useState("cash");
+  const [collectPaymentLines, setCollectPaymentLines] = useState<PaymentLine[]>([{ method: "cash", amount: "" }]);
 
   const pendingApptRef = useRef<string | null>(searchParams.get("appointment"));
 
@@ -308,6 +403,13 @@ export default function POSPage() {
       return;
     }
 
+    const isSplit = paymentLines.length > 1 || paymentLines[0].amount;
+    const payments = isSplit
+      ? paymentLines
+          .filter((p) => parseFloat(p.amount) > 0)
+          .map((p) => ({ method: p.method, amount: Math.round(parseFloat(p.amount) * 100) }))
+      : [{ method: paymentLines[0].method, amount: 0 }];
+
     const res = await fetch("/api/invoices", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -318,7 +420,7 @@ export default function POSPage() {
         branch_id: billingAppt.branch_id,
         service_ids: billingAppt.services.map((s) => s.service_id),
         discount,
-        payment_method: paymentMethod,
+        payments,
       }),
     });
 
@@ -326,6 +428,7 @@ export default function POSPage() {
       toast("Invoice created", "success");
       setBillingAppt(null);
       setDiscountInput("");
+      setPaymentLines([{ method: "cash", amount: "" }]);
       setRefreshKey((k) => k + 1);
       setTab("history");
     } else {
@@ -360,6 +463,7 @@ export default function POSPage() {
           service_ids: walkInLines.map((l) => l.service_id),
           discount: walkInDiscount,
           payment_method: walkInPayment,
+          payments: [{ method: walkInPayment, amount: 0 }],
         }),
       });
 

@@ -15,6 +15,7 @@ import {
   Play,
   UserCheck,
   BadgeCheck,
+  UserPlus,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -24,14 +25,14 @@ import { AppointmentListDialog } from "@/components/appointments/appointment-lis
 import { useBranch } from "@/components/providers/branch-provider";
 import type { Appointment, Staff, DayStats } from "@/lib/types";
 
-const SLOT_H = 56;
+const SLOT_H = 28;
 const START_HOUR = 9;
-const SLOT_COUNT = 24;
+const SLOT_COUNT = 48;
 
 const TIME_SLOTS = Array.from({ length: SLOT_COUNT }, (_, i) => {
-  const hour = Math.floor(i / 2) + START_HOUR;
-  const min = i % 2 === 0 ? "00" : "30";
-  return `${String(hour).padStart(2, "0")}:${min}`;
+  const hour = Math.floor(i / 4) + START_HOUR;
+  const min = (i % 4) * 15;
+  return `${String(hour).padStart(2, "0")}:${String(min).padStart(2, "0")}`;
 });
 
 const STATUS_COLORS: Record<string, { bg: string; border: string }> = {
@@ -52,6 +53,7 @@ export default function AppointmentsPage() {
   const [stats, setStats] = useState<DayStats>({ total: 0, completed: 0, checked_in: 0, in_service: 0, upcoming: 0, no_show: 0 });
   const [viewMode, setViewMode] = useState<"Day" | "Week" | "Staff" | "Room">("Day");
   const [showNewAppt, setShowNewAppt] = useState(false);
+  const [walkInMode, setWalkInMode] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [prefillStaffId, setPrefillStaffId] = useState<string | undefined>();
   const [prefillTime, setPrefillTime] = useState<string | undefined>();
@@ -113,10 +115,10 @@ export default function AppointmentsPage() {
   const getSlotPosition = (time: string) => {
     const [h, m] = time.split(":").map(Number);
     const totalMin = (h - START_HOUR) * 60 + m;
-    return (totalMin / 30) * SLOT_H;
+    return (totalMin / 15) * SLOT_H;
   };
 
-  const nowLineTop = ((nowMinutes - START_HOUR * 60) / 30) * SLOT_H;
+  const nowLineTop = ((nowMinutes - START_HOUR * 60) / 15) * SLOT_H;
 
   const updateStatus = async (id: string, status: string) => {
     await fetch(`/api/appointments/${id}`, {
@@ -140,6 +142,7 @@ export default function AppointmentsPage() {
   const handleSlotClick = (staffId: string, time: string) => {
     setPrefillStaffId(staffId);
     setPrefillTime(time);
+    setWalkInMode(false);
     setShowNewAppt(true);
   };
 
@@ -172,17 +175,32 @@ export default function AppointmentsPage() {
       {/* Header */}
       <div className="mb-6 flex items-center justify-between">
         <h1 className="text-2xl font-bold">Appointments</h1>
-        <Button
-          onClick={() => {
-            setPrefillStaffId(undefined);
-            setPrefillTime(undefined);
-            setShowNewAppt(true);
-          }}
-          className="bg-gold-500 text-ink hover:bg-gold-500/90"
-        >
-          <Plus className="mr-2 h-4 w-4" />
-          New Appointment
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            onClick={() => {
+              setPrefillStaffId(undefined);
+              setPrefillTime(undefined);
+              setWalkInMode(true);
+              setShowNewAppt(true);
+            }}
+          >
+            <UserPlus className="mr-2 h-4 w-4" />
+            Walk-in
+          </Button>
+          <Button
+            onClick={() => {
+              setPrefillStaffId(undefined);
+              setPrefillTime(undefined);
+              setWalkInMode(false);
+              setShowNewAppt(true);
+            }}
+            className="bg-gold-500 text-ink hover:bg-gold-500/90"
+          >
+            <Plus className="mr-2 h-4 w-4" />
+            New Appointment
+          </Button>
+        </div>
       </div>
 
       {/* Branch Selector & Date Navigation & View Tabs */}
@@ -285,37 +303,58 @@ export default function AppointmentsPage() {
 
             {/* Time label column */}
             <div className="sticky left-0 z-10 bg-card">
-              {TIME_SLOTS.map((slot) => (
-                <div
-                  key={`time-${slot}`}
-                  className="flex items-start justify-end border-b border-r border-border/40 pr-3 pt-0.5"
-                  style={{ height: `${SLOT_H}px` }}
-                >
-                  <span className="text-xs text-muted-foreground">{formatTime12(slot)}</span>
-                </div>
-              ))}
+              {TIME_SLOTS.map((slot) => {
+                const min = parseInt(slot.split(":")[1], 10);
+                const isHour = min === 0;
+                const isHalf = min === 30;
+                return (
+                  <div
+                    key={`time-${slot}`}
+                    className={cn(
+                      "flex items-start justify-end border-r pr-3 pt-0.5",
+                      isHour ? "border-b border-border/60" : isHalf ? "border-b border-border/30" : "border-b border-border/15",
+                    )}
+                    style={{ height: `${SLOT_H}px` }}
+                  >
+                    {(isHour || isHalf) && (
+                      <span className={cn("text-xs", isHour ? "font-medium text-muted-foreground" : "text-muted-foreground/60")}>
+                        {formatTime12(slot)}
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
             </div>
 
             {/* Staff columns — slot cells + appointment cards in one relative container */}
             {staff.map((s, colIdx) => (
               <div key={s.id} className="relative border-r border-border/20 last:border-r-0">
                 {/* Slot click targets */}
-                {TIME_SLOTS.map((slot) => (
-                  <div
-                    key={`${slot}-${s.id}`}
-                    className="border-b border-border/20 cursor-pointer hover:bg-accent/30 transition-colors"
-                    style={{ height: `${SLOT_H}px` }}
-                    onClick={() => handleSlotClick(s.id, slot)}
-                  />
-                ))}
+                {TIME_SLOTS.map((slot) => {
+                  const min = parseInt(slot.split(":")[1], 10);
+                  const isHour = min === 0;
+                  const isHalf = min === 30;
+                  return (
+                    <div
+                      key={`${slot}-${s.id}`}
+                      className={cn(
+                        "cursor-pointer hover:bg-accent/30 transition-colors",
+                        isHour ? "border-b border-border/40" : isHalf ? "border-b border-border/20" : "border-b border-border/10",
+                      )}
+                      style={{ height: `${SLOT_H}px` }}
+                      onClick={() => handleSlotClick(s.id, slot)}
+                    />
+                  );
+                })}
 
                 {/* Appointment cards (positioned on top of slots) */}
                 {getStaffAppointments(s.id).map((appt) => {
                   const top = getSlotPosition(appt.start_time);
-                  const height = (appt.duration / 30) * SLOT_H;
+                  const height = (appt.duration / 15) * SLOT_H;
                   const serviceName = appt.services?.[0]?.name || "Service";
                   const colorKey = appt.status === "completed" && appt.is_paid ? "paid" : appt.status;
                   const colors = STATUS_COLORS[colorKey] ?? STATUS_COLORS.upcoming;
+                  const isUnbilled = appt.status === "completed" && !appt.is_paid;
 
                   return (
                     <div
@@ -341,7 +380,19 @@ export default function AppointmentsPage() {
                             <span className="ml-1.5 opacity-60">({appt.duration}m)</span>
                           </p>
                         </div>
-                        <div className="mt-0.5 shrink-0">{getStatusIcon(appt.status, appt.is_paid)}</div>
+                        <div className="mt-0.5 shrink-0 flex items-center gap-1">
+                          {appt.type === "walk_in" && (
+                            <span className="rounded bg-orange-100 px-1 py-0.5 text-[9px] font-bold text-orange-700 leading-none">
+                              WALK-IN
+                            </span>
+                          )}
+                          {isUnbilled && (
+                            <span className="rounded bg-amber-100 px-1 py-0.5 text-[9px] font-bold text-amber-700 leading-none">
+                              UNBILLED
+                            </span>
+                          )}
+                          {getStatusIcon(appt.status, appt.is_paid)}
+                        </div>
                       </div>
                     </div>
                   );
@@ -377,6 +428,7 @@ export default function AppointmentsPage() {
         onCreated={() => setRefreshKey((k) => k + 1)}
         prefillStaffId={prefillStaffId}
         prefillTime={prefillTime}
+        prefillWalkIn={walkInMode}
       />
 
       <AppointmentDetailDialog

@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSupabase, tenantId } from "@/lib/supabase";
 
 const ALLOWED_TRANSITIONS: Record<string, string[]> = {
-  upcoming: ["in_progress", "completed", "no_show", "cancelled"],
+  upcoming: ["checked_in", "in_progress", "completed", "no_show", "cancelled"],
+  checked_in: ["in_progress", "completed", "no_show", "cancelled"],
   in_progress: ["completed", "no_show", "cancelled"],
   completed: ["invoiced"],
   no_show: [],
@@ -44,6 +45,9 @@ export async function PATCH(
       );
     }
     updates.status = body.status;
+    if (body.status === "checked_in") {
+      updates.checked_in_at = new Date().toISOString();
+    }
   }
 
   if (body.staff_id) updates.staff_id = body.staff_id;

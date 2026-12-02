@@ -132,6 +132,8 @@ export async function POST(req: NextRequest) {
 
   const id = uid("appt");
 
+  const walkIn = body.type === "walk_in" || body.is_walk_in === 1;
+
   await sb.from("salon_appointments").insert({
     id,
     tenant_id: tid,
@@ -143,7 +145,10 @@ export async function POST(req: NextRequest) {
     start_time: body.start_time,
     end_time: body.end_time,
     duration: body.duration,
-    status: "upcoming",
+    type: walkIn ? "walk_in" : "booked",
+    status: walkIn ? "checked_in" : "upcoming",
+    checked_in_at: walkIn ? new Date().toISOString() : null,
+    is_walk_in: walkIn ? 1 : 0,
     notes: body.notes || null,
   });
 
