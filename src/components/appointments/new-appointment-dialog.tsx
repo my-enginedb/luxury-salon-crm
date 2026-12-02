@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   Dialog,
   DialogContent,
@@ -10,7 +10,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { X, AlertTriangle, Check, Search } from "lucide-react";
+import { X, AlertTriangle, Search, Plus } from "lucide-react";
 import type { Staff, Service } from "@/lib/types";
 import { formatPaise } from "@/lib/types";
 import { useToast } from "@/components/providers/toast-provider";
@@ -29,8 +29,8 @@ interface Props {
 
 interface ValidationErrors {
   client?: string;
-  staff?: string;
   services?: string;
+  serviceStaff?: string;
   date?: string;
   time?: string;
 }
@@ -40,6 +40,11 @@ interface ClashInfo {
   start_time: string;
   end_time: string;
   status: string;
+}
+
+interface SelectedServiceEntry {
+  service: Service;
+  staffId: string;
 }
 
 export function NewAppointmentDialog({
@@ -63,8 +68,7 @@ export function NewAppointmentDialog({
     id: string;
     name: string;
   } | null>(null);
-  const [selectedStaff, setSelectedStaff] = useState("");
-  const [selectedServices, setSelectedServices] = useState<string[]>([]);
+  const [selectedServices, setSelectedServices] = useState<SelectedServiceEntry[]>([]);
   const [appointmentDate, setAppointmentDate] = useState(date);
   const [startTime, setStartTime] = useState("10:00");
   const [isNewClient, setIsNewClient] = useState(false);
@@ -78,6 +82,9 @@ export function NewAppointmentDialog({
   } | null>(null);
   const [serviceSearch, setServiceSearch] = useState("");
   const [isWalkIn, setIsWalkIn] = useState(false);
+  const [serviceDropdownOpen, setServiceDropdownOpen] = useState(false);
+  const serviceSearchRef = useRef<HTMLInputElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -85,7 +92,6 @@ export function NewAppointmentDialog({
       .then((r) => r.json())
       .then((data: Service[]) => {
         setServices(data);
-        if (prefillStaffId) setSelectedStaff(prefillStaffId);
         if (prefillTime) {
           setStartTime(prefillTime);
         } else if (prefillWalkIn) {
@@ -109,15 +115,25 @@ export function NewAppointmentDialog({
     promise.then(setClientResults);
   }, [clientSearch]);
 
-  const clashKey = `${selectedStaff}|${appointmentDate}|${startTime}|${selectedServices.length}`;
-  const clashes = clashResult?.key === clashKey ? clashResult.clashes : [];
-  const clashChecked = clashResult?.key === clashKey;
+  // Close service dropdown on outside click
+  useEffect(() => {
+    function handleClickOutside(e: MouseEvent) {
+      if (
+        dropdownRef.current &&
+        !dropdownRef.current.contains(e.target as Node) &&
+        serviceSearchRef.current &&
+        !serviceSearchRef.current.contains(e.target as Node)
+      ) {
+        setServiceDropdownOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
 
-  const pickedServices = services.filter((s) =>
-    selectedServices.includes(s.id),
-  );
-  const totalDuration = pickedServices.reduce((sum, s) => sum + s.duration, 0);
-  const totalPrice = pickedServices.reduce((sum, s) => sum + s.price, 0);
+  const totalDuration = selectedServices.reduce((sum, e) => sum + e.service.duration, 0);
+  const totalPrice = selectedServices.reduce((sum, e) => sum + e.service.price, 0);
+  const primaryStaffId = selectedServices.length > 0 ? selectedServices[0].staffId : "";
 
   const computeEndTime = () => {
     if (!startTime || totalDuration === 0) return "";
@@ -130,13 +146,42 @@ export function NewAppointmentDialog({
 
   const endTime = computeEndTime();
 
-  const toggleService = (serviceId: string) => {
+  const clashKey = `${primaryStaffId}|${appointmentDate}|${startTime}|${selectedServices.length}`;
+  const clashes = clashResult?.key === clashKey ? clashResult.clashes : [];
+  const clashChecked = clashResult?.key === clashKey;
+
+  const addService = (service: Service) => {
+    if (selectedServices.some((e) => e.service.id === service.id)) return;
+    setSelectedServices((prev) => [
+      ...prev,
+      { service, staffId: prefillStaffId || "" },
+    ]);
+    setServiceSearch("");
+    setServiceDropdownOpen(false);
+  };
+
+  const removeService = (serviceId: string) => {
+    setSelectedServices((prev) => prev.filter((e) => e.service.id !== serviceId));
+  };
+
+  const updateServiceStaff = (serviceId: string, staffId: string) => {
     setSelectedServices((prev) =>
-      prev.includes(serviceId)
-        ? prev.filter((id) => id !== serviceId)
-        : [...prev, serviceId],
+      prev.map((e) =>
+        e.service.id === serviceId ? { ...e, staffId } : e,
+      ),
     );
   };
+
+  // Filter services for dropdown — exclude already-added ones
+  const searchLower = serviceSearch.toLowerCase();
+  const filteredServices = serviceSearch.length >= 1
+    ? services.filter(
+        (s) =>
+          !selectedServices.some((e) => e.service.id === s.id) &&
+          (s.name.toLowerCase().includes(searchLower) ||
+            (s.category_name ?? "").toLowerCase().includes(searchLower)),
+      )
+    : [];
 
   const validate = (): ValidationErrors => {
     const errs: ValidationErrors = {};
@@ -151,20 +196,21 @@ export function NewAppointmentDialog({
       !/^\+?[\d\s]{10,15}$/.test(newClientPhone.trim())
     )
       errs.client = "Invalid phone number";
-    if (!selectedStaff) errs.staff = "Select a staff member";
     if (selectedServices.length === 0)
-      errs.services = "Select at least one service";
+      errs.services = "Add at least one service";
+    if (selectedServices.some((e) => !e.staffId))
+      errs.serviceStaff = "Assign staff to each service";
     if (!appointmentDate) errs.date = "Date is required";
     if (!startTime) errs.time = "Start time is required";
     return errs;
   };
 
   const checkClash = async (): Promise<boolean> => {
-    if (!selectedStaff || !appointmentDate || !startTime || !endTime) {
+    if (!primaryStaffId || !appointmentDate || !startTime || !endTime) {
       return false;
     }
     const params = new URLSearchParams({
-      staff_id: selectedStaff,
+      staff_id: primaryStaffId,
       date: appointmentDate,
       start_time: startTime,
       end_time: endTime,
@@ -182,7 +228,6 @@ export function NewAppointmentDialog({
 
     setSaving(true);
 
-    // Clash check
     const noClash = await checkClash();
     if (!noClash) {
       setSaving(false);
@@ -226,14 +271,18 @@ export function NewAppointmentDialog({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           client_id: clientId,
-          staff_id: selectedStaff,
+          staff_id: primaryStaffId,
           branch_id: branchId,
           date: appointmentDate,
           start_time: startTime,
           end_time: endTime,
           duration: totalDuration,
           type: isWalkIn ? "walk_in" : "booked",
-          services: pickedServices.map((s) => ({ id: s.id, price: s.price })),
+          services: selectedServices.map((e) => ({
+            id: e.service.id,
+            price: e.service.price,
+            staff_id: e.staffId,
+          })),
         }),
       });
 
@@ -270,7 +319,6 @@ export function NewAppointmentDialog({
   const resetForm = () => {
     setClientSearch("");
     setSelectedClient(null);
-    setSelectedStaff("");
     setSelectedServices([]);
     setStartTime("10:00");
     setIsNewClient(false);
@@ -280,24 +328,8 @@ export function NewAppointmentDialog({
     setClashResult(null);
     setServiceSearch("");
     setIsWalkIn(false);
+    setServiceDropdownOpen(false);
   };
-
-  // Group services by category, filtered by search
-  const searchLower = serviceSearch.toLowerCase();
-  const servicesByCategory = services.reduce<
-    Record<string, { category: string; items: Service[] }>
-  >((acc, s) => {
-    if (
-      serviceSearch &&
-      !s.name.toLowerCase().includes(searchLower) &&
-      !(s.category_name ?? "").toLowerCase().includes(searchLower)
-    )
-      return acc;
-    const cat = s.category_name ?? "Other";
-    if (!acc[cat]) acc[cat] = { category: cat, items: [] };
-    acc[cat].items.push(s);
-    return acc;
-  }, {});
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -400,108 +432,117 @@ export function NewAppointmentDialog({
             <span className="text-sm font-medium">Walk-in</span>
           </label>
 
-          {/* Staff */}
-          <div className="space-y-2">
-            <Label>Staff</Label>
-            <select
-              value={selectedStaff}
-              onChange={(e) => setSelectedStaff(e.target.value)}
-              className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-500"
-            >
-              <option value="">Select staff</option>
-              {staff.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name} &mdash; {s.role}
-                </option>
-              ))}
-            </select>
-            {errors.staff && (
-              <p className="text-sm text-red-600">{errors.staff}</p>
-            )}
-          </div>
-
-          {/* Services — multi-select grouped by category */}
+          {/* Services — search-and-add with per-service staff */}
           <div className="space-y-2">
             <Label>Services</Label>
+
+            {/* Search input with dropdown */}
             <div className="relative">
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input
+                ref={serviceSearchRef}
                 placeholder="Search services..."
                 value={serviceSearch}
-                onChange={(e) => setServiceSearch(e.target.value)}
+                onChange={(e) => {
+                  setServiceSearch(e.target.value);
+                  setServiceDropdownOpen(e.target.value.length >= 1);
+                }}
+                onFocus={() => {
+                  if (serviceSearch.length >= 1) setServiceDropdownOpen(true);
+                }}
                 className="pl-8"
               />
-            </div>
-            <div className="max-h-48 overflow-y-auto rounded-lg border p-2 space-y-3">
-              {Object.values(servicesByCategory).map((group) => (
-                <div key={group.category}>
-                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">
-                    {group.category}
-                  </p>
-                  <div className="space-y-1">
-                    {group.items.map((s) => {
-                      const checked = selectedServices.includes(s.id);
-                      return (
-                        <button
-                          key={s.id}
-                          type="button"
-                          onClick={() => toggleService(s.id)}
-                          className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-sm transition-colors ${
-                            checked
-                              ? "bg-gold-500/15 text-foreground"
-                              : "hover:bg-accent text-foreground"
-                          }`}
-                        >
-                          <div className="flex items-center gap-2">
-                            <div
-                              className={`flex h-4 w-4 items-center justify-center rounded border transition-colors ${
-                                checked
-                                  ? "border-gold-500 bg-gold-500"
-                                  : "border-muted-foreground/40"
-                              }`}
-                            >
-                              {checked && (
-                                <Check className="h-3 w-3 text-ink" />
-                              )}
-                            </div>
-                            <span className="font-medium">{s.name}</span>
-                            <span className="text-muted-foreground">
-                              ({s.duration}m)
-                            </span>
-                          </div>
-                          <span className="text-gold-700 font-medium">
-                            {formatPaise(s.price)}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
+
+              {/* Dropdown results */}
+              {serviceDropdownOpen && filteredServices.length > 0 && (
+                <div
+                  ref={dropdownRef}
+                  className="absolute z-50 mt-1 max-h-52 w-full overflow-y-auto rounded-lg border bg-card shadow-lg"
+                >
+                  {filteredServices.map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      className="flex w-full items-center justify-between px-3 py-2 text-sm hover:bg-accent transition-colors"
+                      onClick={() => addService(s)}
+                    >
+                      <div className="flex items-center gap-2">
+                        <span className="font-medium">{s.name}</span>
+                        <span className="text-muted-foreground">({s.duration}m)</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-gold-700 font-medium">{formatPaise(s.price)}</span>
+                        <span className="flex items-center gap-0.5 text-xs text-gold-700 font-medium">
+                          <Plus className="h-3 w-3" /> Add
+                        </span>
+                      </div>
+                    </button>
+                  ))}
                 </div>
-              ))}
+              )}
+
+              {serviceDropdownOpen && serviceSearch.length >= 1 && filteredServices.length === 0 && (
+                <div
+                  ref={dropdownRef}
+                  className="absolute z-50 mt-1 w-full rounded-lg border bg-card px-3 py-3 text-sm text-muted-foreground shadow-lg"
+                >
+                  No matching services found
+                </div>
+              )}
             </div>
 
-            {/* Selected service chips */}
-            {pickedServices.length > 0 && (
-              <div className="flex flex-wrap gap-1.5">
-                {pickedServices.map((s) => (
-                  <span
-                    key={s.id}
-                    className="inline-flex items-center gap-1 rounded-full bg-gold-500/15 px-2.5 py-0.5 text-xs font-medium text-foreground"
+            {/* Added services list with per-service staff */}
+            {selectedServices.length > 0 && (
+              <div className="space-y-2">
+                {selectedServices.map((entry) => (
+                  <div
+                    key={entry.service.id}
+                    className="rounded-lg border bg-card p-3 space-y-2"
                   >
-                    {s.name}
-                    <button
-                      type="button"
-                      onClick={() => toggleService(s.id)}
-                      className="hover:text-red-600 transition-colors"
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <span className="font-medium text-sm">{entry.service.name}</span>
+                        <span className="text-xs text-muted-foreground">
+                          {entry.service.duration}m
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-medium text-gold-700">
+                          {formatPaise(entry.service.price)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => removeService(entry.service.id)}
+                          className="rounded-full p-0.5 hover:bg-red-100 hover:text-red-600 transition-colors"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                    <select
+                      value={entry.staffId}
+                      onChange={(e) =>
+                        updateServiceStaff(entry.service.id, e.target.value)
+                      }
+                      className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-500"
                     >
-                      <X className="h-3 w-3" />
-                    </button>
-                  </span>
+                      <option value="">Select staff</option>
+                      {staff.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name} &mdash; {s.role}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 ))}
               </div>
             )}
+
             {errors.services && (
               <p className="text-sm text-red-600">{errors.services}</p>
+            )}
+            {errors.serviceStaff && (
+              <p className="text-sm text-red-600">{errors.serviceStaff}</p>
             )}
           </div>
 
@@ -532,7 +573,7 @@ export function NewAppointmentDialog({
           </div>
 
           {/* Summary bar */}
-          {pickedServices.length > 0 && (
+          {selectedServices.length > 0 && (
             <div className="rounded-lg bg-muted px-3 py-2 text-sm">
               <div className="flex items-center justify-between">
                 <div>

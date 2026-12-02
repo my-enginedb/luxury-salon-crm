@@ -153,15 +153,16 @@ export async function POST(req: NextRequest) {
   });
 
   if (Array.isArray(body.services) && body.services.length > 0) {
-    const rows = (body.services as Array<{ id: string; price: number }>).map(
-      (svc) => ({
-        id: uid("as"),
-        tenant_id: tid,
-        appointment_id: id,
-        service_id: svc.id,
-        price: svc.price,
-      }),
-    );
+    const rows = (
+      body.services as Array<{ id: string; price: number; staff_id?: string }>
+    ).map((svc) => ({
+      id: uid("as"),
+      tenant_id: tid,
+      appointment_id: id,
+      service_id: svc.id,
+      price: svc.price,
+      ...(svc.staff_id ? { staff_id: svc.staff_id } : {}),
+    }));
     await sb.from("salon_appointment_services").insert(rows);
   }
 
