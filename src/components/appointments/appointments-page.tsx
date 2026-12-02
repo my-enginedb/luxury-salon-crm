@@ -171,7 +171,7 @@ export default function AppointmentsPage() {
   if (!date) return null;
 
   return (
-    <div className="flex flex-col -mt-3 -mb-3" style={{ height: "calc(100vh - 64px - 24px)" }}>
+    <div className="flex flex-col" style={{ height: "calc(100vh - 48px - 24px)" }}>
       {/* Row 1: Branch, Date, spacer, action buttons */}
       <div className="mb-1 flex items-center gap-2">
         <select

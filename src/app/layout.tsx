@@ -5,7 +5,7 @@ import { Cormorant_Garamond } from "next/font/google";
 import "./globals.css";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { BranchProvider } from "@/components/providers/branch-provider";
-import { SidebarProvider } from "@/components/providers/sidebar-provider";
+
 import { ToastProvider } from "@/components/providers/toast-provider";
 import { Shell } from "@/components/layout/shell";
 
@@ -43,13 +43,11 @@ export default function RootLayout({
       <body className="min-h-full font-sans antialiased">
         <TooltipProvider>
           <ToastProvider>
-            <SidebarProvider>
-              <Suspense>
-                <Shell>
-                  <BranchProvider>{children}</BranchProvider>
-                </Shell>
-              </Suspense>
-            </SidebarProvider>
+            <Suspense>
+              <Shell>
+                <BranchProvider>{children}</BranchProvider>
+              </Shell>
+            </Suspense>
           </ToastProvider>
         </TooltipProvider>
       </body>
