@@ -113,9 +113,9 @@ export function NewAppointmentDialog({
   useEffect(() => {
     const promise =
       clientSearch.length >= 2
-        ? fetch(`/api/clients?q=${encodeURIComponent(clientSearch)}`).then(
-            (r) => r.json(),
-          )
+        ? fetch(`/api/clients?q=${encodeURIComponent(clientSearch)}`)
+            .then((r) => r.json())
+            .then((data) => (data.clients ?? []) as { id: string; name: string; phone: string }[])
         : Promise.resolve([] as { id: string; name: string; phone: string }[]);
     promise.then(setClientResults);
   }, [clientSearch]);

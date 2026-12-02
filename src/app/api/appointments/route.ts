@@ -134,7 +134,7 @@ export async function POST(req: NextRequest) {
 
   const walkIn = body.type === "walk_in" || body.is_walk_in === 1;
 
-  await sb.from("salon_appointments").insert({
+  const { error: apptErr } = await sb.from("salon_appointments").insert({
     id,
     tenant_id: tid,
     client_id: body.client_id,
@@ -145,12 +145,16 @@ export async function POST(req: NextRequest) {
     start_time: body.start_time,
     end_time: body.end_time,
     duration: body.duration,
-    type: walkIn ? "walk_in" : "booked",
     status: walkIn ? "checked_in" : "upcoming",
-    checked_in_at: walkIn ? new Date().toISOString() : null,
-    is_walk_in: walkIn ? 1 : 0,
     notes: body.notes || null,
   });
+
+  if (apptErr) {
+    return NextResponse.json(
+      { error: apptErr.message },
+      { status: 500 },
+    );
+  }
 
   if (Array.isArray(body.services) && body.services.length > 0) {
     const rows = (
@@ -163,7 +167,13 @@ export async function POST(req: NextRequest) {
       price: svc.price,
       ...(svc.staff_id ? { staff_id: svc.staff_id } : {}),
     }));
-    await sb.from("salon_appointment_services").insert(rows);
+    const { error: svcErr } = await sb.from("salon_appointment_services").insert(rows);
+    if (svcErr) {
+      return NextResponse.json(
+        { error: svcErr.message },
+        { status: 500 },
+      );
+    }
   }
 
   return NextResponse.json({ id }, { status: 201 });
