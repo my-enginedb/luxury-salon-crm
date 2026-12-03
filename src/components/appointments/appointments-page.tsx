@@ -85,6 +85,12 @@ export default function AppointmentsPage() {
   }, [dateStr, selectedBranch, refreshKey]);
 
   useEffect(() => {
+    const onPayment = () => setRefreshKey((k) => k + 1);
+    window.addEventListener("salon:payment-collected", onPayment);
+    return () => window.removeEventListener("salon:payment-collected", onPayment);
+  }, []);
+
+  useEffect(() => {
     if (!showNowLine) return;
     const id = setInterval(() => {
       const n = new Date();

@@ -511,6 +511,7 @@ export default function POSPage() {
       });
       if (!res.ok) throw new Error();
       toast("Payment collected", "success");
+      window.dispatchEvent(new Event("salon:payment-collected"));
     } catch {
       toast("Failed to collect payment", "error");
     }
