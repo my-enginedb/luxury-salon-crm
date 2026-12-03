@@ -19,7 +19,7 @@ import {
   PanelLeftOpen,
 } from "lucide-react";
 
-const SOON = new Set(["/marketing"]);
+const SOON = new Set<string>([]);
 
 const navItems = [
   { label: "Appointments", href: "/", icon: Calendar },

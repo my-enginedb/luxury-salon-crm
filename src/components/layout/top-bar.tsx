@@ -31,6 +31,7 @@ import {
   TrendingUp,
   Plus,
   UserPlus,
+  Megaphone,
 } from "lucide-react";
 import {
   useWindowManager,
@@ -61,6 +62,7 @@ const teamItems: DropdownItem[] = [
 
 const accountingItems: DropdownItem[] = [
   { id: "reports", label: "Financial Dashboard", icon: PieChart },
+  { id: "expenses", label: "Expenses", icon: Receipt },
   { id: "inventory", label: "Inventory", icon: Package },
   { id: "ledgers", label: "Ledgers", icon: BookOpen },
   { id: "gst-tax", label: "GST & Tax Reports", icon: FileText },
@@ -156,7 +158,7 @@ export function TopBar() {
     (["staff", "attendance", "roster", "performance", "commission"] as ModuleId[]).includes(w.id)
   );
   const hasAccountingWindow = windows.some((w) =>
-    (["reports", "inventory", "ledgers", "gst-tax"] as ModuleId[]).includes(w.id)
+    (["reports", "expenses", "inventory", "ledgers", "gst-tax"] as ModuleId[]).includes(w.id)
   );
 
   const navButton = useCallback(
@@ -236,6 +238,9 @@ export function TopBar() {
           items={accountingItems}
           hasWindow={hasAccountingWindow}
         />
+
+        {/* Marketing — opens popup */}
+        {navButton("marketing", "Marketing", Megaphone)}
 
         {/* POS — opens popup */}
         {navButton("pos", "POS / Billing", CreditCard)}
