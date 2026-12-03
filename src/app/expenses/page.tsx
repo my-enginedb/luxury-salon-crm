@@ -27,25 +27,6 @@ interface Expense {
   created_at: string;
 }
 
-function storageKey(branch: string) {
-  return `salon_expenses_${branch}`;
-}
-
-function loadExpenses(branch: string): Expense[] {
-  if (typeof window === "undefined") return [];
-  const raw = localStorage.getItem(storageKey(branch));
-  if (!raw) return [];
-  try {
-    return JSON.parse(raw) as Expense[];
-  } catch {
-    return [];
-  }
-}
-
-function saveExpenses(branch: string, expenses: Expense[]) {
-  localStorage.setItem(storageKey(branch), JSON.stringify(expenses));
-}
-
 function todayStr() {
   return new Date().toISOString().slice(0, 10);
 }
@@ -53,6 +34,7 @@ function todayStr() {
 export default function ExpensesPage() {
   const { selectedBranch } = useBranch();
   const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [catFilter, setCatFilter] = useState("all");
   const [from, setFrom] = useState("");
@@ -63,36 +45,50 @@ export default function ExpensesPage() {
   const [formDesc, setFormDesc] = useState("");
   const [formAmount, setFormAmount] = useState("");
 
-  useEffect(() => {
-    setExpenses(loadExpenses(selectedBranch));
+  const fetchExpenses = useCallback(async () => {
+    setLoading(true);
+    try {
+      const params = new URLSearchParams({ branch: selectedBranch });
+      const res = await fetch(`/api/expenses?${params}`);
+      const data = await res.json();
+      setExpenses(Array.isArray(data) ? data : []);
+    } catch {
+      setExpenses([]);
+    } finally {
+      setLoading(false);
+    }
   }, [selectedBranch]);
 
-  const addExpense = useCallback(() => {
+  useEffect(() => {
+    fetchExpenses();
+  }, [fetchExpenses]);
+
+  const addExpense = useCallback(async () => {
     const amt = Math.round(parseFloat(formAmount) * 100);
     if (!formDesc.trim() || isNaN(amt) || amt <= 0) return;
-    const exp: Expense = {
-      id: "exp_" + Date.now(),
-      date: formDate,
-      category: formCategory,
-      description: formDesc.trim(),
-      amount: amt,
-      created_at: new Date().toISOString(),
-    };
-    const updated = [exp, ...expenses];
-    setExpenses(updated);
-    saveExpenses(selectedBranch, updated);
+    await fetch("/api/expenses", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        date: formDate,
+        category: formCategory,
+        description: formDesc.trim(),
+        amount: amt,
+        branch_id: selectedBranch,
+      }),
+    });
     setFormDesc("");
     setFormAmount("");
     setShowForm(false);
-  }, [formDate, formCategory, formDesc, formAmount, expenses, selectedBranch]);
+    fetchExpenses();
+  }, [formDate, formCategory, formDesc, formAmount, selectedBranch, fetchExpenses]);
 
   const deleteExpense = useCallback(
-    (id: string) => {
-      const updated = expenses.filter((e) => e.id !== id);
-      setExpenses(updated);
-      saveExpenses(selectedBranch, updated);
+    async (id: string) => {
+      await fetch(`/api/expenses/${id}`, { method: "DELETE" });
+      fetchExpenses();
     },
-    [expenses, selectedBranch],
+    [fetchExpenses],
   );
 
   const filtered = expenses.filter((e) => {
@@ -250,7 +246,13 @@ export default function ExpensesPage() {
             </tr>
           </thead>
           <tbody>
-            {filtered.length === 0 ? (
+            {loading ? (
+              <tr>
+                <td colSpan={5} className="px-4 py-8 text-center text-sm text-muted-foreground">
+                  Loading...
+                </td>
+              </tr>
+            ) : filtered.length === 0 ? (
               <tr>
                 <td colSpan={5} className="px-4 py-8 text-center text-sm text-muted-foreground">
                   No expenses recorded yet. Click &ldquo;Add Expense&rdquo; to start tracking.
