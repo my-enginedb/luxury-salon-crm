@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabase, tenantId, uid } from "@/lib/supabase";
+import { processAppointmentEvent } from "@/lib/appointment-events";
 
 export async function GET(req: NextRequest) {
   const sb = getSupabase();
@@ -132,7 +133,9 @@ export async function POST(req: NextRequest) {
 
   const id = uid("appt");
 
-  await sb.from("salon_appointments").insert({
+  const walkIn = body.type === "walk_in" || body.is_walk_in === 1;
+
+  const { error: apptErr } = await sb.from("salon_appointments").insert({
     id,
     tenant_id: tid,
     client_id: body.client_id,
@@ -143,22 +146,57 @@ export async function POST(req: NextRequest) {
     start_time: body.start_time,
     end_time: body.end_time,
     duration: body.duration,
-    status: "upcoming",
+    status: walkIn ? "checked_in" : "upcoming",
     notes: body.notes || null,
   });
 
-  if (Array.isArray(body.services) && body.services.length > 0) {
-    const rows = (body.services as Array<{ id: string; price: number }>).map(
-      (svc) => ({
-        id: uid("as"),
-        tenant_id: tid,
-        appointment_id: id,
-        service_id: svc.id,
-        price: svc.price,
-      }),
+  if (apptErr) {
+    return NextResponse.json(
+      { error: apptErr.message },
+      { status: 500 },
     );
-    await sb.from("salon_appointment_services").insert(rows);
   }
+
+  if (Array.isArray(body.services) && body.services.length > 0) {
+    const rows = (
+      body.services as Array<{ id: string; price: number; staff_id?: string }>
+    ).map((svc) => ({
+      id: uid("as"),
+      tenant_id: tid,
+      appointment_id: id,
+      service_id: svc.id,
+      price: svc.price,
+      ...(svc.staff_id ? { staff_id: svc.staff_id } : {}),
+    }));
+    const { error: svcErr } = await sb.from("salon_appointment_services").insert(rows);
+    if (svcErr) {
+      return NextResponse.json(
+        { error: svcErr.message },
+        { status: 500 },
+      );
+    }
+  }
+
+  const serviceList = Array.isArray(body.services)
+    ? (body.services as Array<{ id: string; name?: string; price: number }>).map(
+        (s) => ({ name: s.name || "", price: s.price }),
+      )
+    : [];
+
+  processAppointmentEvent("appointment_created", {
+    appointment: {
+      id,
+      client_id: body.client_id,
+      client_name: body.client_name,
+      client_phone: body.client_phone,
+      staff_id: body.staff_id,
+      staff_name: body.staff_name,
+      date: body.date,
+      start_time: body.start_time,
+      services: serviceList,
+      branch_id: branchId,
+    },
+  });
 
   return NextResponse.json({ id }, { status: 201 });
 }

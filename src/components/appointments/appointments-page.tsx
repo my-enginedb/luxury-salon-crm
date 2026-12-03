@@ -15,23 +15,24 @@ import {
   Play,
   UserCheck,
   BadgeCheck,
+  UserPlus,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { NewAppointmentDialog } from "@/components/appointments/new-appointment-dialog";
-import { AppointmentDetailDialog } from "@/components/appointments/appointment-detail-dialog";
+import { AppointmentSidePanel } from "@/components/appointments/appointment-side-panel";
 import { AppointmentListDialog } from "@/components/appointments/appointment-list-dialog";
 import { useBranch } from "@/components/providers/branch-provider";
 import type { Appointment, Staff, DayStats } from "@/lib/types";
 
-const SLOT_H = 56;
+const SLOT_H = 28;
 const START_HOUR = 9;
-const SLOT_COUNT = 24;
+const SLOT_COUNT = 48;
 
 const TIME_SLOTS = Array.from({ length: SLOT_COUNT }, (_, i) => {
-  const hour = Math.floor(i / 2) + START_HOUR;
-  const min = i % 2 === 0 ? "00" : "30";
-  return `${String(hour).padStart(2, "0")}:${min}`;
+  const hour = Math.floor(i / 4) + START_HOUR;
+  const min = (i % 4) * 15;
+  return `${String(hour).padStart(2, "0")}:${String(min).padStart(2, "0")}`;
 });
 
 const STATUS_COLORS: Record<string, { bg: string; border: string }> = {
@@ -52,6 +53,7 @@ export default function AppointmentsPage() {
   const [stats, setStats] = useState<DayStats>({ total: 0, completed: 0, checked_in: 0, in_service: 0, upcoming: 0, no_show: 0 });
   const [viewMode, setViewMode] = useState<"Day" | "Week" | "Staff" | "Room">("Day");
   const [showNewAppt, setShowNewAppt] = useState(false);
+  const [walkInMode, setWalkInMode] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [prefillStaffId, setPrefillStaffId] = useState<string | undefined>();
   const [prefillTime, setPrefillTime] = useState<string | undefined>();
@@ -113,10 +115,10 @@ export default function AppointmentsPage() {
   const getSlotPosition = (time: string) => {
     const [h, m] = time.split(":").map(Number);
     const totalMin = (h - START_HOUR) * 60 + m;
-    return (totalMin / 30) * SLOT_H;
+    return (totalMin / 15) * SLOT_H;
   };
 
-  const nowLineTop = ((nowMinutes - START_HOUR * 60) / 30) * SLOT_H;
+  const nowLineTop = ((nowMinutes - START_HOUR * 60) / 15) * SLOT_H;
 
   const updateStatus = async (id: string, status: string) => {
     await fetch(`/api/appointments/${id}`, {
@@ -140,6 +142,7 @@ export default function AppointmentsPage() {
   const handleSlotClick = (staffId: string, time: string) => {
     setPrefillStaffId(staffId);
     setPrefillTime(time);
+    setWalkInMode(false);
     setShowNewAppt(true);
   };
 
@@ -168,65 +171,91 @@ export default function AppointmentsPage() {
   if (!date) return null;
 
   return (
-    <div>
-      {/* Header */}
-      <div className="mb-6 flex items-center justify-between">
-        <h1 className="text-2xl font-bold">Appointments</h1>
+    <div className="flex flex-col" style={{ height: "calc(100vh - 48px - 24px)" }}>
+      {/* Row 1: Branch, Date, spacer, action buttons */}
+      <div className="mb-1 flex items-center gap-2">
+        <select
+          value={selectedBranch}
+          onChange={(e) => setSelectedBranch(e.target.value)}
+          className="rounded-md border border-border bg-card px-2 py-1 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-500"
+        >
+          {branches.map((b) => (
+            <option key={b.id} value={b.id}>{b.name}</option>
+          ))}
+        </select>
+
+        <div className="flex items-center gap-1">
+          <button
+            onClick={() => setDate(subDays(date, 1))}
+            className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-accent transition-colors"
+            aria-label="Previous day"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+          <span className="text-sm font-semibold whitespace-nowrap">
+            {isToday(date) ? "Today" : format(date, "EEE")},{" "}
+            {format(date, "d MMM yyyy")}
+          </span>
+          <button
+            onClick={() => setDate(addDays(date, 1))}
+            className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-accent transition-colors"
+            aria-label="Next day"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="flex-1" />
+
         <Button
+          variant="outline"
+          size="sm"
+          className="h-7 text-xs"
           onClick={() => {
             setPrefillStaffId(undefined);
             setPrefillTime(undefined);
+            setWalkInMode(true);
             setShowNewAppt(true);
           }}
-          className="bg-gold-500 text-ink hover:bg-gold-500/90"
         >
-          <Plus className="mr-2 h-4 w-4" />
-          New Appointment
+          <UserPlus className="mr-1 h-3.5 w-3.5" />
+          Walk-in
+        </Button>
+        <Button
+          size="sm"
+          className="h-7 text-xs bg-gold-500 text-ink hover:bg-gold-500/90"
+          onClick={() => {
+            setPrefillStaffId(undefined);
+            setPrefillTime(undefined);
+            setWalkInMode(false);
+            setShowNewAppt(true);
+          }}
+        >
+          <Plus className="mr-1 h-3.5 w-3.5" />
+          New
         </Button>
       </div>
 
-      {/* Branch Selector & Date Navigation & View Tabs */}
-      <div className="mb-5 flex items-center justify-between">
-        <div className="flex items-center gap-4">
-          <select
-            value={selectedBranch}
-            onChange={(e) => setSelectedBranch(e.target.value)}
-            className="rounded-lg border border-border bg-card px-3 py-1.5 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-500"
-          >
-            {branches.map((b) => (
-              <option key={b.id} value={b.id}>{b.name}</option>
-            ))}
-          </select>
-
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => setDate(subDays(date, 1))}
-              className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-accent transition-colors"
-              aria-label="Previous day"
-            >
-              <ChevronLeft className="h-5 w-5" />
-            </button>
-            <span className="text-lg font-semibold">
-              {isToday(date) ? "Today" : format(date, "EEE")},{" "}
-              {format(date, "d MMM yyyy")}
-            </span>
-            <button
-              onClick={() => setDate(addDays(date, 1))}
-              className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-accent transition-colors"
-              aria-label="Next day"
-            >
-              <ChevronRight className="h-5 w-5" />
-            </button>
-          </div>
+      {/* Row 2: Stats, spacer, View tabs */}
+      <div className="mb-1 flex items-center gap-2">
+        <div className="flex items-center gap-1">
+          <StatBadge icon={<CalendarIcon className="h-3.5 w-3.5 text-gold-700" />} value={stats.total} onClick={() => setListFilter("all")} />
+          <StatBadge icon={<Clock className="h-3.5 w-3.5 text-amber-600" />} value={stats.upcoming} onClick={() => setListFilter("upcoming")} />
+          <StatBadge icon={<UserCheck className="h-3.5 w-3.5 text-blue-600" />} value={stats.checked_in} onClick={() => setListFilter("checked_in")} />
+          <StatBadge icon={<Play className="h-3 w-3 text-violet-600 fill-violet-600" />} value={stats.in_service} onClick={() => setListFilter("in_progress")} />
+          <StatBadge icon={<CheckCircle2 className="h-3.5 w-3.5 text-green-600" />} value={stats.completed} onClick={() => setListFilter("completed")} />
+          <StatBadge icon={<XCircle className="h-3.5 w-3.5 text-red-500" />} value={stats.no_show} onClick={() => setListFilter("no_show")} />
         </div>
 
-        <div className="flex gap-1 rounded-lg bg-muted p-1">
+        <div className="flex-1" />
+
+        <div className="flex gap-0.5 rounded-md bg-muted p-0.5">
           {(["Day", "Week", "Staff", "Room"] as const).map((mode) => (
             <button
               key={mode}
               onClick={() => setViewMode(mode)}
               className={cn(
-                "rounded-md px-4 py-1.5 text-sm font-medium transition-colors",
+                "rounded px-3 py-1 text-xs font-medium transition-colors",
                 viewMode === mode
                   ? "bg-gold-500 text-ink shadow-sm"
                   : "text-muted-foreground hover:text-foreground"
@@ -238,22 +267,9 @@ export default function AppointmentsPage() {
         </div>
       </div>
 
-      {/* Stats Bar */}
-      <div className="mb-6 grid grid-cols-3 gap-4 sm:grid-cols-6">
-        <StatCard icon={<CalendarIcon className="h-5 w-5 text-gold-700" />} label="Bookings" value={stats.total} onClick={() => setListFilter("all")} />
-        <StatCard icon={<Clock className="h-5 w-5 text-amber-600" />} label="Upcoming" value={stats.upcoming} onClick={() => setListFilter("upcoming")} />
-        <StatCard icon={<UserCheck className="h-5 w-5 text-blue-600" />} label="Checked In" value={stats.checked_in} onClick={() => setListFilter("checked_in")} />
-        <StatCard icon={<Play className="h-5 w-5 text-violet-600 fill-violet-600" />} label="In Service" value={stats.in_service} onClick={() => setListFilter("in_progress")} />
-        <StatCard icon={<CheckCircle2 className="h-5 w-5 text-green-600" />} label="Completed" value={stats.completed} onClick={() => setListFilter("completed")} />
-        <StatCard icon={<XCircle className="h-5 w-5 text-red-600" />} label="No Show" value={stats.no_show} onClick={() => setListFilter("no_show")} />
-      </div>
-
       {/* Day View Grid — CSS Grid */}
-      <div className="rounded-xl border border-border bg-card overflow-hidden">
-        <div
-          className="overflow-y-auto overflow-x-auto"
-          style={{ maxHeight: "calc(100vh - 380px)" }}
-        >
+      <div className="flex-1 min-h-0 rounded-xl border border-border bg-card overflow-hidden">
+        <div className="h-full overflow-y-auto overflow-x-auto">
           <div
             className="grid"
             style={{
@@ -285,37 +301,58 @@ export default function AppointmentsPage() {
 
             {/* Time label column */}
             <div className="sticky left-0 z-10 bg-card">
-              {TIME_SLOTS.map((slot) => (
-                <div
-                  key={`time-${slot}`}
-                  className="flex items-start justify-end border-b border-r border-border/40 pr-3 pt-0.5"
-                  style={{ height: `${SLOT_H}px` }}
-                >
-                  <span className="text-xs text-muted-foreground">{formatTime12(slot)}</span>
-                </div>
-              ))}
+              {TIME_SLOTS.map((slot) => {
+                const min = parseInt(slot.split(":")[1], 10);
+                const isHour = min === 0;
+                const isHalf = min === 30;
+                return (
+                  <div
+                    key={`time-${slot}`}
+                    className={cn(
+                      "flex items-start justify-end border-r pr-3 pt-0.5",
+                      isHour ? "border-b border-border/60" : isHalf ? "border-b border-border/30" : "border-b border-border/15",
+                    )}
+                    style={{ height: `${SLOT_H}px` }}
+                  >
+                    {(isHour || isHalf) && (
+                      <span className={cn("text-xs", isHour ? "font-medium text-muted-foreground" : "text-muted-foreground/60")}>
+                        {formatTime12(slot)}
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
             </div>
 
             {/* Staff columns — slot cells + appointment cards in one relative container */}
             {staff.map((s, colIdx) => (
               <div key={s.id} className="relative border-r border-border/20 last:border-r-0">
                 {/* Slot click targets */}
-                {TIME_SLOTS.map((slot) => (
-                  <div
-                    key={`${slot}-${s.id}`}
-                    className="border-b border-border/20 cursor-pointer hover:bg-accent/30 transition-colors"
-                    style={{ height: `${SLOT_H}px` }}
-                    onClick={() => handleSlotClick(s.id, slot)}
-                  />
-                ))}
+                {TIME_SLOTS.map((slot) => {
+                  const min = parseInt(slot.split(":")[1], 10);
+                  const isHour = min === 0;
+                  const isHalf = min === 30;
+                  return (
+                    <div
+                      key={`${slot}-${s.id}`}
+                      className={cn(
+                        "cursor-pointer hover:bg-accent/30 transition-colors",
+                        isHour ? "border-b border-border/40" : isHalf ? "border-b border-border/20" : "border-b border-border/10",
+                      )}
+                      style={{ height: `${SLOT_H}px` }}
+                      onClick={() => handleSlotClick(s.id, slot)}
+                    />
+                  );
+                })}
 
                 {/* Appointment cards (positioned on top of slots) */}
                 {getStaffAppointments(s.id).map((appt) => {
                   const top = getSlotPosition(appt.start_time);
-                  const height = (appt.duration / 30) * SLOT_H;
+                  const height = (appt.duration / 15) * SLOT_H;
                   const serviceName = appt.services?.[0]?.name || "Service";
                   const colorKey = appt.status === "completed" && appt.is_paid ? "paid" : appt.status;
                   const colors = STATUS_COLORS[colorKey] ?? STATUS_COLORS.upcoming;
+                  const isUnbilled = appt.status === "completed" && !appt.is_paid;
 
                   return (
                     <div
@@ -341,7 +378,19 @@ export default function AppointmentsPage() {
                             <span className="ml-1.5 opacity-60">({appt.duration}m)</span>
                           </p>
                         </div>
-                        <div className="mt-0.5 shrink-0">{getStatusIcon(appt.status, appt.is_paid)}</div>
+                        <div className="mt-0.5 shrink-0 flex items-center gap-1">
+                          {appt.type === "walk_in" && (
+                            <span className="rounded bg-orange-100 px-1 py-0.5 text-[9px] font-bold text-orange-700 leading-none">
+                              WALK-IN
+                            </span>
+                          )}
+                          {isUnbilled && (
+                            <span className="rounded bg-amber-100 px-1 py-0.5 text-[9px] font-bold text-amber-700 leading-none">
+                              UNBILLED
+                            </span>
+                          )}
+                          {getStatusIcon(appt.status, appt.is_paid)}
+                        </div>
                       </div>
                     </div>
                   );
@@ -377,12 +426,13 @@ export default function AppointmentsPage() {
         onCreated={() => setRefreshKey((k) => k + 1)}
         prefillStaffId={prefillStaffId}
         prefillTime={prefillTime}
+        prefillWalkIn={walkInMode}
       />
 
-      <AppointmentDetailDialog
+      <AppointmentSidePanel
         appointment={selectedAppt}
         open={selectedAppt !== null}
-        onOpenChange={(open) => { if (!open) setSelectedAppt(null); }}
+        onClose={() => setSelectedAppt(null)}
         onStatusChange={(id, status) => {
           updateStatus(id, status);
           setSelectedAppt(null);
@@ -404,18 +454,15 @@ export default function AppointmentsPage() {
   );
 }
 
-function StatCard({ icon, label, value, onClick }: { icon: React.ReactNode; label: string; value: number; onClick?: () => void }) {
+function StatBadge({ icon, value, onClick }: { icon: React.ReactNode; value: number; onClick?: () => void }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="flex items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 text-left transition-all cursor-pointer hover:border-gold-500/50 hover:bg-muted/30"
+      className="flex items-center gap-1 rounded-md border border-border/50 bg-card px-1.5 py-0.5 text-left transition-all cursor-pointer hover:border-gold-500/50 hover:bg-muted/30"
     >
       {icon}
-      <div>
-        <span className="text-2xl font-bold">{value}</span>
-        <span className="ml-2 text-sm text-muted-foreground">{label}</span>
-      </div>
+      <span className="text-sm font-bold leading-none">{value}</span>
     </button>
   );
 }

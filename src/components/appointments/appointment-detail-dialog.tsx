@@ -8,6 +8,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   Clock,
   User,
@@ -28,6 +29,10 @@ import {
   Smartphone,
   ArrowLeft,
   Loader2,
+  Percent,
+  Wallet,
+  Gift,
+  FileText,
 } from "lucide-react";
 import type { Appointment, Staff, Firm } from "@/lib/types";
 import { formatPaise } from "@/lib/types";
@@ -53,9 +58,21 @@ const STATUS_LABEL: Record<string, { label: string; color: string }> = {
   cancelled: { label: "Cancelled", color: "bg-gray-100 text-gray-700" },
 };
 
-type PaymentMethod = "cash" | "card" | "upi";
+type PaymentMethod = "cash" | "card" | "upi" | "cheque" | "gift_voucher";
 
-const DENOMINATIONS = [2000, 500, 200, 100, 50, 20, 10, 5, 2, 1] as const;
+interface PaymentLine {
+  method: PaymentMethod;
+  amount: string;
+  reference: string;
+}
+
+const METHOD_META: { key: PaymentMethod; icon: typeof Banknote; label: string }[] = [
+  { key: "cash", icon: Banknote, label: "Cash" },
+  { key: "card", icon: CreditCard, label: "Card" },
+  { key: "upi", icon: Smartphone, label: "UPI" },
+  { key: "cheque", icon: FileText, label: "Cheque" },
+  { key: "gift_voucher", icon: Gift, label: "Gift Voucher" },
+];
 
 export function AppointmentDetailDialog({
   appointment,
@@ -68,15 +85,35 @@ export function AppointmentDetailDialog({
   onPaymentComplete,
 }: Props) {
   const [payMode, setPayMode] = useState(false);
-  const [method, setMethod] = useState<PaymentMethod | null>(null);
+  const [paymentLines, setPaymentLines] = useState<PaymentLine[]>([
+    { method: "cash", amount: "", reference: "" },
+  ]);
   const [processing, setProcessing] = useState(false);
   const [success, setSuccess] = useState<{ invoice_number: string } | null>(null);
+  const [lineDiscounts, setLineDiscounts] = useState<
+    { discount: string; type: "fixed" | "pct" }[]
+  >([]);
 
   if (!appointment) return null;
 
   const appt = appointment;
   const statusInfo = STATUS_LABEL[appt.status] ?? STATUS_LABEL.upcoming;
-  const totalPrice = appt.services.reduce((sum, s) => sum + s.price, 0);
+
+  const computedServices = appt.services.map((s, i) => {
+    const disc = lineDiscounts[i];
+    let discountAmount = 0;
+    if (disc && disc.discount) {
+      const val = parseFloat(disc.discount) || 0;
+      discountAmount = disc.type === "pct" ? Math.round(s.price * val / 100) : Math.round(val * 100);
+    }
+    return { ...s, discountAmount, net: Math.max(0, s.price - discountAmount) };
+  });
+
+  const subtotal = computedServices.reduce((sum, s) => sum + s.net, 0);
+  const totalPrice = subtotal;
+
+  const paidTotal = paymentLines.reduce((s, p) => s + (parseFloat(p.amount) || 0) * 100, 0);
+  const amountDue = Math.max(0, totalPrice - paidTotal);
 
   const handleAction = (status: string) => {
     onStatusChange(appt.id, status);
@@ -86,14 +123,45 @@ export function AppointmentDetailDialog({
   const handleClose = (v: boolean) => {
     if (!v) {
       setPayMode(false);
-      setMethod(null);
+      setPaymentLines([{ method: "cash", amount: "", reference: "" }]);
       setSuccess(null);
+      setLineDiscounts([]);
     }
     onOpenChange(v);
   };
 
+  const addPaymentLine = () => {
+    const usedMethods = new Set(paymentLines.map((p) => p.method));
+    const next = METHOD_META.find((m) => !usedMethods.has(m.key))?.key ?? "cash";
+    setPaymentLines([...paymentLines, { method: next, amount: "", reference: "" }]);
+  };
+
+  const removePaymentLine = (idx: number) => {
+    setPaymentLines(paymentLines.filter((_, i) => i !== idx));
+  };
+
+  const updatePaymentLine = (idx: number, field: keyof PaymentLine, value: string) => {
+    setPaymentLines(paymentLines.map((p, i) => i === idx ? { ...p, [field]: value } : p));
+  };
+
+  const fillRemainingAmount = (idx: number) => {
+    const otherPaid = paymentLines.reduce(
+      (s, p, i) => s + (i !== idx ? (parseFloat(p.amount) || 0) * 100 : 0), 0
+    );
+    const remaining = Math.max(0, totalPrice - otherPaid);
+    updatePaymentLine(idx, "amount", (remaining / 100).toString());
+  };
+
   const handleCollect = async () => {
-    if (!method) return;
+    const validPayments = paymentLines
+      .filter((p) => parseFloat(p.amount) > 0)
+      .map((p) => ({
+        method: p.method,
+        amount: Math.round(parseFloat(p.amount) * 100),
+        reference: p.reference || undefined,
+      }));
+
+    if (validPayments.length === 0) return;
     setProcessing(true);
 
     const firm =
@@ -105,14 +173,10 @@ export function AppointmentDetailDialog({
       return;
     }
 
-    const items = appt.services.map((s) => ({
-      service_id: "",
-      description: s.name,
-      hsn_sac: "996311",
-      quantity: 1,
-      unit_price: s.price,
-      discount: 0,
-    }));
+    const serviceIds = appt.services.map((s) => {
+      const match = s as unknown as { id?: string; service_id?: string };
+      return match.id || match.service_id || "";
+    }).filter(Boolean);
 
     const res = await fetch("/api/invoices", {
       method: "POST",
@@ -122,9 +186,16 @@ export function AppointmentDetailDialog({
         client_id: appt.client_id,
         firm_id: firm.id,
         branch_id: appt.branch_id ?? firm.branch_id,
-        items,
+        service_ids: serviceIds.length > 0 ? serviceIds : undefined,
+        items: serviceIds.length === 0 ? appt.services.map((s) => ({
+          description: s.name,
+          hsn_sac: "996311",
+          quantity: 1,
+          unit_price: s.price,
+          discount: 0,
+        })) : undefined,
         discount: 0,
-        payment_method: method,
+        payments: validPayments,
       }),
     });
 
@@ -135,6 +206,11 @@ export function AppointmentDetailDialog({
   };
 
   if (success) {
+    const methodSummary = paymentLines
+      .filter((p) => parseFloat(p.amount) > 0)
+      .map((p) => `${METHOD_META.find((m) => m.key === p.method)?.label}: ${formatPaise(Math.round(parseFloat(p.amount) * 100))}`)
+      .join(" + ");
+
     return (
       <Dialog open={open} onOpenChange={handleClose}>
         <DialogContent className="sm:max-w-md">
@@ -151,8 +227,8 @@ export function AppointmentDetailDialog({
             <p className="text-2xl font-bold text-gold-700">
               {formatPaise(totalPrice)}
             </p>
-            <p className="text-sm text-muted-foreground capitalize">
-              Paid via {method}
+            <p className="text-sm text-muted-foreground">
+              {methodSummary}
             </p>
             <Button
               onClick={() => handleClose(false)}
@@ -167,15 +243,14 @@ export function AppointmentDetailDialog({
   }
 
   if (payMode) {
-    const totalRupees = totalPrice / 100;
     return (
       <Dialog open={open} onOpenChange={handleClose}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => { setPayMode(false); setMethod(null); }}
+                onClick={() => { setPayMode(false); }}
                 className="rounded-full p-1 hover:bg-muted transition-colors"
               >
                 <ArrowLeft className="h-4 w-4" />
@@ -185,52 +260,168 @@ export function AppointmentDetailDialog({
           </DialogHeader>
 
           <div className="space-y-4 pt-2">
-            <div className="rounded-lg bg-muted/50 px-4 py-3 text-center">
-              <p className="text-xs text-muted-foreground">Amount to Collect</p>
-              <p className="text-2xl font-bold text-gold-700 mt-1">
-                {formatPaise(totalPrice)}
-              </p>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                {appt.client_name} &middot; {appt.services.length} service{appt.services.length > 1 ? "s" : ""}
-              </p>
+            {/* Invoice Breakdown */}
+            <div className="rounded-lg border border-border divide-y divide-border/40">
+              {computedServices.map((s, i) => (
+                <div key={i} className="px-3 py-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-medium">{s.name}</span>
+                    <span className="text-sm font-semibold text-gold-700">
+                      {formatPaise(s.net)}
+                    </span>
+                  </div>
+                  {/* Per-line discount */}
+                  <div className="flex items-center gap-2 mt-1.5">
+                    <span className="text-xs text-muted-foreground">Disc:</span>
+                    <Input
+                      type="number"
+                      placeholder="0"
+                      className="h-7 w-20 text-xs"
+                      value={lineDiscounts[i]?.discount ?? ""}
+                      onChange={(e) => {
+                        const updated = [...lineDiscounts];
+                        while (updated.length <= i) updated.push({ discount: "", type: "fixed" });
+                        updated[i] = { ...updated[i], discount: e.target.value };
+                        setLineDiscounts(updated);
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className={`flex items-center gap-0.5 rounded px-1.5 py-0.5 text-xs font-medium transition-colors ${
+                        (lineDiscounts[i]?.type ?? "fixed") === "pct"
+                          ? "bg-gold-500/20 text-gold-700"
+                          : "bg-muted text-muted-foreground"
+                      }`}
+                      onClick={() => {
+                        const updated = [...lineDiscounts];
+                        while (updated.length <= i) updated.push({ discount: "", type: "fixed" });
+                        updated[i] = {
+                          ...updated[i],
+                          type: updated[i].type === "pct" ? "fixed" : "pct",
+                        };
+                        setLineDiscounts(updated);
+                      }}
+                    >
+                      {(lineDiscounts[i]?.type ?? "fixed") === "pct" ? (
+                        <><Percent className="h-3 w-3" /></>
+                      ) : (
+                        <><IndianRupee className="h-3 w-3" /></>
+                      )}
+                    </button>
+                    {s.discountAmount > 0 && (
+                      <span className="text-xs text-red-500">-{formatPaise(s.discountAmount)}</span>
+                    )}
+                  </div>
+                </div>
+              ))}
+              <div className="flex items-center justify-between px-3 py-2 bg-muted/30">
+                <span className="text-sm font-semibold">Total</span>
+                <span className="text-sm font-bold text-gold-700">
+                  {formatPaise(totalPrice)}
+                </span>
+              </div>
             </div>
 
+            {/* Split Payment Lines */}
             <div>
-              <p className="text-sm font-semibold text-muted-foreground mb-2">
-                Payment Method
-              </p>
-              <div className="grid grid-cols-3 gap-2">
-                {([
-                  { key: "cash" as const, icon: Banknote, label: "Cash" },
-                  { key: "card" as const, icon: CreditCard, label: "Card" },
-                  { key: "upi" as const, icon: Smartphone, label: "UPI" },
-                ]).map(({ key, icon: Icon, label }) => (
+              <div className="flex items-center justify-between mb-2">
+                <p className="text-sm font-semibold text-muted-foreground">
+                  Payment Methods
+                </p>
+                {paymentLines.length < METHOD_META.length && (
                   <button
-                    key={key}
                     type="button"
-                    onClick={() => setMethod(key)}
-                    className={`flex flex-col items-center gap-1.5 rounded-lg border-2 px-3 py-3 transition-all ${
-                      method === key
-                        ? "border-gold-500 bg-gold-500/10 ring-1 ring-gold-500/40"
-                        : "border-border hover:border-gold-500/40"
-                    }`}
+                    onClick={addPaymentLine}
+                    className="text-xs text-gold-700 hover:underline font-medium"
                   >
-                    <Icon className={`h-5 w-5 ${method === key ? "text-gold-700" : "text-muted-foreground"}`} />
-                    <span className={`text-sm font-semibold ${method === key ? "text-gold-700" : ""}`}>
-                      {label}
-                    </span>
+                    + Add Split
                   </button>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                {paymentLines.map((line, idx) => (
+                  <div
+                    key={idx}
+                    className="rounded-lg border border-border p-3 space-y-2"
+                  >
+                    <div className="flex items-center gap-2">
+                      <select
+                        value={line.method}
+                        onChange={(e) => updatePaymentLine(idx, "method", e.target.value)}
+                        className="h-8 rounded-md border border-input bg-background px-2 text-sm flex-1"
+                      >
+                        {METHOD_META.map((m) => (
+                          <option key={m.key} value={m.key}>{m.label}</option>
+                        ))}
+                      </select>
+                      <div className="relative flex-1">
+                        <span className="absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground text-sm">
+                          ₹
+                        </span>
+                        <Input
+                          type="number"
+                          placeholder="0"
+                          value={line.amount}
+                          onChange={(e) => updatePaymentLine(idx, "amount", e.target.value)}
+                          onFocus={() => {
+                            if (!line.amount) fillRemainingAmount(idx);
+                          }}
+                          className="h-8 pl-6 text-sm font-semibold"
+                        />
+                      </div>
+                      {paymentLines.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => removePaymentLine(idx)}
+                          className="text-muted-foreground hover:text-red-500 transition-colors"
+                        >
+                          <XCircle className="h-4 w-4" />
+                        </button>
+                      )}
+                    </div>
+                    {(line.method === "card" || line.method === "upi" || line.method === "cheque") && (
+                      <Input
+                        placeholder={line.method === "cheque" ? "Cheque number" : "Transaction reference"}
+                        value={line.reference}
+                        onChange={(e) => updatePaymentLine(idx, "reference", e.target.value)}
+                        className="h-7 text-xs"
+                      />
+                    )}
+                  </div>
                 ))}
               </div>
             </div>
 
-            {method === "cash" && (
-              <CashDenominations totalRupees={totalRupees} />
-            )}
+            {/* Live billing summary */}
+            <div className="rounded-lg bg-muted/50 px-4 py-3 space-y-1">
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">Invoice Total</span>
+                <span className="font-semibold">{formatPaise(totalPrice)}</span>
+              </div>
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">Payments</span>
+                <span className={`font-semibold ${paidTotal > 0 ? "text-green-600" : ""}`}>
+                  {formatPaise(paidTotal)}
+                </span>
+              </div>
+              <div className="flex justify-between text-sm border-t border-border pt-1">
+                <span className="font-semibold">Amount Due</span>
+                <span className={`font-bold text-lg ${amountDue > 0 ? "text-amber-600" : "text-green-600"}`}>
+                  {amountDue > 0 ? formatPaise(amountDue) : "Paid"}
+                </span>
+              </div>
+              {paidTotal > totalPrice && (
+                <div className="flex justify-between text-sm text-amber-600">
+                  <span>Change to return</span>
+                  <span className="font-semibold">{formatPaise(paidTotal - totalPrice)}</span>
+                </div>
+              )}
+            </div>
 
             <Button
               onClick={handleCollect}
-              disabled={!method || processing}
+              disabled={paidTotal <= 0 || processing}
               className="w-full h-11 bg-gold-500 text-ink hover:bg-gold-500/90 font-semibold"
             >
               {processing ? (
@@ -262,6 +453,11 @@ export function AppointmentDetailDialog({
             >
               {statusInfo.label}
             </span>
+            {appt.type === "walk_in" ? (
+              <span className="rounded-full px-2 py-0.5 text-xs font-medium bg-orange-100 text-orange-700">
+                Walk-in
+              </span>
+            ) : null}
           </DialogTitle>
         </DialogHeader>
 
@@ -339,8 +535,7 @@ export function AppointmentDetailDialog({
                   className="flex items-center justify-between px-3 py-2"
                 >
                   <span className="text-sm font-medium">{s.name}</span>
-                  <span className="flex items-center gap-1 text-sm font-semibold text-gold-700">
-                    <IndianRupee className="h-3 w-3" />
+                  <span className="text-sm font-semibold text-gold-700">
                     {formatPaise(s.price)}
                   </span>
                 </div>
@@ -348,8 +543,7 @@ export function AppointmentDetailDialog({
               {appt.services.length > 1 && (
                 <div className="flex items-center justify-between px-3 py-2 bg-muted/30">
                   <span className="text-sm font-semibold">Total</span>
-                  <span className="flex items-center gap-1 text-sm font-bold text-gold-700">
-                    <IndianRupee className="h-3 w-3" />
+                  <span className="text-sm font-bold text-gold-700">
                     {formatPaise(totalPrice)}
                   </span>
                 </div>
@@ -371,7 +565,7 @@ export function AppointmentDetailDialog({
                   </span>
                 </div>
                 <span className={`text-lg font-bold ${appt.is_paid ? "text-green-700" : "text-amber-700"}`}>
-                  {appt.is_paid ? "₹0 due" : formatPaise(totalPrice)}
+                  {appt.is_paid ? "Settled" : formatPaise(totalPrice)}
                 </span>
               </div>
             </div>
@@ -382,8 +576,8 @@ export function AppointmentDetailDialog({
               onClick={() => setPayMode(true)}
               className="w-full h-11 bg-gold-500 text-ink hover:bg-gold-500/90 font-semibold"
             >
-              <CreditCard className="mr-2 h-4 w-4" />
-              Collect Payment &amp; Generate Receipt
+              <Wallet className="mr-2 h-4 w-4" />
+              Collect Payment
             </Button>
           )}
 
@@ -462,45 +656,6 @@ export function AppointmentDetailDialog({
   );
 }
 
-function CashDenominations({ totalRupees }: { totalRupees: number }) {
-  const breakdown: { note: number; count: number }[] = [];
-  let remaining = Math.round(totalRupees);
-  for (const note of DENOMINATIONS) {
-    if (remaining >= note) {
-      const count = Math.floor(remaining / note);
-      breakdown.push({ note, count });
-      remaining -= count * note;
-    }
-  }
-
-  return (
-    <div className="rounded-lg border border-border bg-muted/30 p-3">
-      <p className="text-xs font-semibold text-muted-foreground mb-2 flex items-center gap-1.5">
-        <Banknote className="h-3.5 w-3.5" />
-        Cash Denomination Breakdown
-      </p>
-      <div className="grid grid-cols-2 gap-x-4 gap-y-1">
-        {breakdown.map(({ note, count }) => (
-          <div key={note} className="flex items-center justify-between text-sm">
-            <span className="text-muted-foreground">
-              ₹{note.toLocaleString("en-IN")}
-            </span>
-            <span className="font-semibold">
-              &times; {count}
-            </span>
-          </div>
-        ))}
-      </div>
-      <div className="mt-2 pt-2 border-t border-border flex items-center justify-between text-sm">
-        <span className="font-semibold text-muted-foreground">Total Notes/Coins</span>
-        <span className="font-bold">
-          {breakdown.reduce((s, d) => s + d.count, 0)}
-        </span>
-      </div>
-    </div>
-  );
-}
-
 function StylistCell({
   appointment,
   staff,
@@ -541,7 +696,7 @@ function StylistCell({
         >
           {staff.map((s) => (
             <option key={s.id} value={s.id}>
-              {s.name} &mdash; {s.role}
+              {s.name} - {s.role}
             </option>
           ))}
         </select>

@@ -76,8 +76,18 @@ export interface Appointment {
   duration: number;
   status: "upcoming" | "checked_in" | "in_progress" | "completed" | "no_show" | "cancelled";
   is_paid: number;
+  type: "booked" | "walk_in";
+  checked_in_at: string | null;
+  group_id: string | null;
   notes: string | null;
-  services: { name: string; price: number }[];
+  services: { name: string; price: number; discount?: number; discount_type?: "fixed" | "pct" }[];
+}
+
+export interface Payment {
+  id: string;
+  method: "cash" | "card" | "upi" | "cheque" | "gift_voucher" | "advance";
+  amount: number;
+  reference: string | null;
 }
 
 export interface Invoice {
@@ -96,11 +106,14 @@ export interface Invoice {
   sgst: number;
   tax_amount: number;
   total: number;
+  amount_paid: number;
+  amount_due: number;
   payment_method: string | null;
   payment_status: string;
   paid_at: string | null;
   created_at: string;
   items: InvoiceItem[];
+  payments: Payment[];
 }
 
 export interface InvoiceItem {
@@ -110,7 +123,11 @@ export interface InvoiceItem {
   quantity: number;
   unit_price: number;
   discount: number;
+  discount_type: "fixed" | "pct";
   total: number;
+  gst_rate_bps?: number;
+  cgst?: number;
+  sgst?: number;
 }
 
 export interface InventoryItem {

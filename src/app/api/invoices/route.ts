@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabase, tenantId, uid } from "@/lib/supabase";
+import { processAppointmentEvent } from "@/lib/appointment-events";
 
 export async function GET(req: NextRequest) {
   const sb = getSupabase();
@@ -28,10 +29,10 @@ export async function GET(req: NextRequest) {
 
   const invIds = (invoices ?? []).map((i) => i.id as string);
   if (invIds.length > 0) {
-    const { data: items } = await sb
-      .from("salon_invoice_items")
-      .select("*")
-      .in("invoice_id", invIds);
+    const [{ data: items }, { data: paymentRows }] = await Promise.all([
+      sb.from("salon_invoice_items").select("*").in("invoice_id", invIds),
+      sb.from("salon_payments").select("*").in("invoice_id", invIds),
+    ]);
 
     const itemMap = new Map<string, Record<string, unknown>[]>();
     for (const item of items ?? []) {
@@ -39,9 +40,16 @@ export async function GET(req: NextRequest) {
       if (!itemMap.has(iId)) itemMap.set(iId, []);
       itemMap.get(iId)!.push(item);
     }
+    const payMap = new Map<string, Record<string, unknown>[]>();
+    for (const p of paymentRows ?? []) {
+      const iId = p.invoice_id as string;
+      if (!payMap.has(iId)) payMap.set(iId, []);
+      payMap.get(iId)!.push(p);
+    }
     for (const inv of invoices ?? []) {
-      (inv as Record<string, unknown>).items =
-        itemMap.get(inv.id as string) ?? [];
+      const id = inv.id as string;
+      (inv as Record<string, unknown>).items = itemMap.get(id) ?? [];
+      (inv as Record<string, unknown>).payments = payMap.get(id) ?? [];
     }
   }
 
@@ -60,6 +68,7 @@ export async function POST(req: NextRequest) {
     service_ids,
     discount = 0,
     payment_method,
+    payments: rawPayments,
     idempotency_key,
   } = body as {
     appointment_id?: string;
@@ -69,8 +78,12 @@ export async function POST(req: NextRequest) {
     service_ids: string[];
     discount?: number;
     payment_method?: string;
+    payments?: { method: string; amount: number }[];
     idempotency_key?: string;
   };
+
+  const payments: { method: string; amount: number }[] = rawPayments ??
+    (payment_method ? [{ method: payment_method, amount: 0 }] : []);
 
   if (idempotency_key) {
     const { data: dup } = await sb
@@ -198,11 +211,23 @@ export async function POST(req: NextRequest) {
     p_fy: fy,
   });
   const seq = typeof seqResult === "number" ? seqResult : 1;
-  const invoiceNumber = `${firm.invoice_prefix}-${fy}-${String(seq).padStart(4, "0")}`;
+  const fyShort = fy.replace("-", "");
+  const invoiceNumber = `${seq}/${fyShort}`;
 
   const invoiceId = uid("inv");
-  const paymentStatus = payment_method ? "paid" : "pending";
-  const paidAt = payment_method ? new Date().toISOString() : null;
+
+  const hasPayments = payments.length > 0;
+  const paymentTotal = payments.reduce((s, p) => s + (p.amount || 0), 0);
+  const isSingleLegacy = hasPayments && payments.length === 1 && payments[0].amount === 0;
+  if (isSingleLegacy) payments[0].amount = total;
+  const paidAmount = payments.reduce((s, p) => s + p.amount, 0);
+  const paymentStatus = hasPayments && paidAmount >= total ? "paid" : "pending";
+  const paidAt = paymentStatus === "paid" ? new Date().toISOString() : null;
+  const primaryMethod = payments.length === 1
+    ? payments[0].method
+    : payments.length > 1
+      ? "split"
+      : null;
 
   const { error: insertErr } = await sb.from("salon_invoices").insert({
     id: invoiceId,
@@ -219,7 +244,9 @@ export async function POST(req: NextRequest) {
     sgst: totalSgst,
     tax_amount: taxAmount,
     total,
-    payment_method: payment_method || null,
+    amount_paid: paidAmount,
+    amount_due: Math.max(0, total - paidAmount),
+    payment_method: primaryMethod,
     payment_status: paymentStatus,
     paid_at: paidAt,
     idempotency_key: idempotency_key || null,
@@ -247,13 +274,67 @@ export async function POST(req: NextRequest) {
     cgst: line.cgst,
     sgst: line.sgst,
   }));
-  await sb.from("salon_invoice_items").insert(itemInserts);
+  const { error: itemsErr } = await sb.from("salon_invoice_items").insert(itemInserts);
+  if (itemsErr) {
+    return NextResponse.json(
+      { error: itemsErr.message },
+      { status: 500 },
+    );
+  }
+
+  if (payments.length > 0) {
+    const paymentInserts = payments.map((p) => ({
+      id: uid("pay"),
+      tenant_id: tid,
+      invoice_id: invoiceId,
+      method: p.method,
+      amount: p.amount,
+    }));
+    const { error: payErr } = await sb.from("salon_payments").insert(paymentInserts);
+    if (payErr) {
+      return NextResponse.json(
+        { error: payErr.message },
+        { status: 500 },
+      );
+    }
+  }
 
   if (appointment_id) {
     await sb
       .from("salon_appointments")
       .update({ status: "completed", updated_at: new Date().toISOString() })
       .eq("id", appointment_id);
+
+    const serviceNames = lineItems.map((l) => l.description);
+    processAppointmentEvent("payment_collected", {
+      appointment: {
+        id: appointment_id,
+        client_id,
+        services: serviceNames.map((n) => ({ name: n, price: 0 })),
+      },
+      invoice: { invoice_number: invoiceNumber, total },
+    });
+  }
+
+  try {
+    const today = new Date().toISOString().split("T")[0];
+    const { data: client } = await sb
+      .from("salon_clients")
+      .select("total_visits, lifetime_spend")
+      .eq("id", client_id)
+      .maybeSingle();
+    if (client) {
+      await sb
+        .from("salon_clients")
+        .update({
+          last_visit_date: today,
+          total_visits: ((client.total_visits as number) ?? 0) + 1,
+          lifetime_spend: ((client.lifetime_spend as number) ?? 0) + total,
+        })
+        .eq("id", client_id);
+    }
+  } catch {
+    // stats update is non-critical — don't fail the invoice
   }
 
   return NextResponse.json({

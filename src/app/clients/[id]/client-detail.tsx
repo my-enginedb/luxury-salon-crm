@@ -78,6 +78,7 @@ interface ApiResponse {
   productHistory: ProductRow[];
   invoices: InvoiceRow[];
   totalSpent: number;
+  fySpent: number;
 }
 
 type Tab = "visits" | "products" | "invoices";
@@ -178,7 +179,7 @@ export default function ClientDetailPage() {
   if (loading) return null;
   if (!data) return null;
 
-  const { client, appointments, productHistory: products, invoices, totalSpent } = data;
+  const { client, appointments, productHistory: products, invoices, totalSpent, fySpent } = data;
   const completedVisits = appointments.filter((a) => a.status === "completed").length;
 
   return (
@@ -225,7 +226,7 @@ export default function ClientDetailPage() {
       </div>
 
       {/* KPI cards */}
-      <div className="mb-8 grid grid-cols-3 gap-4">
+      <div className="mb-8 grid grid-cols-4 gap-4">
         <div className="rounded-xl border border-border bg-card p-4">
           <div className="flex items-center gap-1.5 text-muted-foreground">
             <Calendar className="h-4 w-4" />
@@ -236,9 +237,16 @@ export default function ClientDetailPage() {
         <div className="rounded-xl border border-border bg-card p-4">
           <div className="flex items-center gap-1.5 text-muted-foreground">
             <IndianRupee className="h-4 w-4" />
-            <span className="text-xs">Total Spent</span>
+            <span className="text-xs">Lifetime Spend</span>
           </div>
           <p className="mt-1 text-2xl font-bold">{formatPaise(totalSpent)}</p>
+        </div>
+        <div className="rounded-xl border border-border bg-card p-4">
+          <div className="flex items-center gap-1.5 text-muted-foreground">
+            <IndianRupee className="h-4 w-4" />
+            <span className="text-xs">FY Spend</span>
+          </div>
+          <p className="mt-1 text-2xl font-bold">{formatPaise(fySpent)}</p>
         </div>
         <div className="rounded-xl border border-border bg-card p-4">
           <div className="flex items-center gap-1.5 text-muted-foreground">
