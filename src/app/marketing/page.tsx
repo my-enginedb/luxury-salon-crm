@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Megaphone, Gift, Star, MessageSquare, Plus, Send, Trash2, X } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Megaphone, Gift, Star, MessageSquare, Plus, Send, X } from "lucide-react";
 import { useBranch } from "@/components/providers/branch-provider";
 
 type Tab = "campaigns" | "packages" | "feedback";
@@ -35,36 +35,45 @@ interface FeedbackEntry {
 
 const fmt = (v: number) => `₹${(v / 100).toLocaleString("en-IN")}`;
 
-function loadLocal<T>(key: string): T[] {
-  if (typeof window === "undefined") return [];
-  try {
-    return JSON.parse(localStorage.getItem(key) || "[]");
-  } catch {
-    return [];
-  }
-}
-function saveLocal<T>(key: string, data: T[]) {
-  localStorage.setItem(key, JSON.stringify(data));
-}
-
 export default function MarketingPage() {
   const { selectedBranch } = useBranch();
   const [tab, setTab] = useState<Tab>("campaigns");
-
-  const campKey = `salon_campaigns_${selectedBranch}`;
-  const pkgKey = `salon_packages_${selectedBranch}`;
-  const fbKey = `salon_feedback_${selectedBranch}`;
 
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [packages, setPackages] = useState<ServicePackage[]>([]);
   const [feedback, setFeedback] = useState<FeedbackEntry[]>([]);
   const [showForm, setShowForm] = useState(false);
+  const [loading, setLoading] = useState(true);
+
+  const fetchAll = useCallback(async () => {
+    setLoading(true);
+    try {
+      const params = new URLSearchParams({ branch: selectedBranch });
+      const [campRes, pkgRes, fbRes] = await Promise.all([
+        fetch(`/api/marketing/campaigns?${params}`),
+        fetch(`/api/marketing/packages?${params}`),
+        fetch(`/api/marketing/feedback?${params}`),
+      ]);
+      const [campData, pkgData, fbData] = await Promise.all([
+        campRes.json(),
+        pkgRes.json(),
+        fbRes.json(),
+      ]);
+      setCampaigns(Array.isArray(campData) ? campData : []);
+      setPackages(Array.isArray(pkgData) ? pkgData : []);
+      setFeedback(Array.isArray(fbData) ? fbData : []);
+    } catch {
+      setCampaigns([]);
+      setPackages([]);
+      setFeedback([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [selectedBranch]);
 
   useEffect(() => {
-    setCampaigns(loadLocal(campKey));
-    setPackages(loadLocal(pkgKey));
-    setFeedback(loadLocal(fbKey));
-  }, [campKey, pkgKey, fbKey]);
+    fetchAll();
+  }, [fetchAll]);
 
   const tabs: { key: Tab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
     { key: "campaigns", label: "Campaigns", icon: Megaphone },
@@ -72,55 +81,57 @@ export default function MarketingPage() {
     { key: "feedback", label: "Feedback", icon: Star },
   ];
 
-  function addCampaign(e: React.FormEvent<HTMLFormElement>) {
+  async function addCampaign(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
-    const item: Campaign = {
-      id: `camp_${Date.now()}`,
-      name: fd.get("name") as string,
-      type: fd.get("type") as Campaign["type"],
-      target: fd.get("target") as string,
-      status: "Draft",
-      date: new Date().toISOString().slice(0, 10),
-      message: fd.get("message") as string,
-    };
-    const next = [item, ...campaigns];
-    setCampaigns(next);
-    saveLocal(campKey, next);
+    await fetch("/api/marketing/campaigns", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: fd.get("name"),
+        type: fd.get("type"),
+        target: fd.get("target"),
+        message: fd.get("message"),
+        branch_id: selectedBranch,
+      }),
+    });
     setShowForm(false);
+    fetchAll();
   }
 
-  function addPackage(e: React.FormEvent<HTMLFormElement>) {
+  async function addPackage(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
-    const item: ServicePackage = {
-      id: `pkg_${Date.now()}`,
-      name: fd.get("name") as string,
-      services: fd.get("services") as string,
-      price: Math.round(Number(fd.get("price")) * 100),
-      validity: fd.get("validity") as string,
-      active: true,
-    };
-    const next = [item, ...packages];
-    setPackages(next);
-    saveLocal(pkgKey, next);
+    await fetch("/api/marketing/packages", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: fd.get("name"),
+        services: fd.get("services"),
+        price: Math.round(Number(fd.get("price")) * 100),
+        validity: fd.get("validity"),
+        branch_id: selectedBranch,
+      }),
+    });
     setShowForm(false);
+    fetchAll();
   }
 
-  function addFeedback(e: React.FormEvent<HTMLFormElement>) {
+  async function addFeedback(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
-    const item: FeedbackEntry = {
-      id: `fb_${Date.now()}`,
-      client_name: fd.get("client_name") as string,
-      rating: Number(fd.get("rating")),
-      comment: fd.get("comment") as string,
-      date: new Date().toISOString().slice(0, 10),
-    };
-    const next = [item, ...feedback];
-    setFeedback(next);
-    saveLocal(fbKey, next);
+    await fetch("/api/marketing/feedback", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        client_name: fd.get("client_name"),
+        rating: Number(fd.get("rating")),
+        comment: fd.get("comment"),
+        branch_id: selectedBranch,
+      }),
+    });
     setShowForm(false);
+    fetchAll();
   }
 
   return (
@@ -213,7 +224,9 @@ export default function MarketingPage() {
               <h2 className="font-semibold">Campaigns</h2>
               <span className="ml-auto text-xs text-muted-foreground">{campaigns.length} campaigns</span>
             </div>
-            {campaigns.length === 0 ? (
+            {loading ? (
+              <p className="p-5 text-sm text-muted-foreground">Loading...</p>
+            ) : campaigns.length === 0 ? (
               <p className="p-5 text-sm text-muted-foreground">No campaigns yet. Create one to get started.</p>
             ) : (
               <table className="w-full">
@@ -253,7 +266,9 @@ export default function MarketingPage() {
               <h2 className="font-semibold">Service Packages</h2>
               <span className="ml-auto text-xs text-muted-foreground">{packages.length} packages</span>
             </div>
-            {packages.length === 0 ? (
+            {loading ? (
+              <p className="p-5 text-sm text-muted-foreground">Loading...</p>
+            ) : packages.length === 0 ? (
               <p className="p-5 text-sm text-muted-foreground">No packages created yet.</p>
             ) : (
               <table className="w-full">
@@ -293,7 +308,9 @@ export default function MarketingPage() {
               <h2 className="font-semibold">Client Feedback</h2>
               <span className="ml-auto text-xs text-muted-foreground">{feedback.length} reviews</span>
             </div>
-            {feedback.length === 0 ? (
+            {loading ? (
+              <p className="p-5 text-sm text-muted-foreground">Loading...</p>
+            ) : feedback.length === 0 ? (
               <p className="p-5 text-sm text-muted-foreground">No feedback recorded yet.</p>
             ) : (
               <div className="divide-y divide-border/40">

@@ -67,7 +67,18 @@ export default function RosterPage() {
   const [roster, setRoster] = useState<RosterData>({});
   const [loading, setLoading] = useState(true);
 
-  const storageKey = `salon_roster_${selectedBranch}_${fmtDate(weekStart)}`;
+  const fetchRoster = useCallback(async () => {
+    try {
+      const from = fmtDate(weekStart);
+      const to = fmtDate(addDays(weekStart, 6));
+      const params = new URLSearchParams({ branch: selectedBranch, from, to });
+      const res = await fetch(`/api/roster?${params}`);
+      const data = await res.json();
+      setRoster(typeof data === "object" && !Array.isArray(data) && !data.error ? data : {});
+    } catch {
+      setRoster({});
+    }
+  }, [selectedBranch, weekStart]);
 
   useEffect(() => {
     setLoading(true);
@@ -79,25 +90,33 @@ export default function RosterPage() {
   }, [selectedBranch]);
 
   useEffect(() => {
-    const raw = localStorage.getItem(storageKey);
-    setRoster(raw ? JSON.parse(raw) : {});
-  }, [storageKey]);
+    fetchRoster();
+  }, [fetchRoster]);
 
   const cycleShift = useCallback(
-    (staffId: string, dayIdx: number) => {
-      setRoster((prev) => {
-        const dateKey = fmtDate(addDays(weekStart, dayIdx));
-        const current = prev[staffId]?.[dateKey] ?? "";
-        const nextIdx = (SHIFTS.indexOf(current) + 1) % SHIFTS.length;
-        const updated = {
-          ...prev,
-          [staffId]: { ...(prev[staffId] || {}), [dateKey]: SHIFTS[nextIdx] },
-        };
-        localStorage.setItem(storageKey, JSON.stringify(updated));
-        return updated;
+    async (staffId: string, dayIdx: number) => {
+      const dateKey = fmtDate(addDays(weekStart, dayIdx));
+      const current: Shift = roster[staffId]?.[dateKey] ?? "";
+      const nextIdx = (SHIFTS.indexOf(current) + 1) % SHIFTS.length;
+      const nextShift = SHIFTS[nextIdx];
+
+      setRoster((prev) => ({
+        ...prev,
+        [staffId]: { ...(prev[staffId] || {}), [dateKey]: nextShift },
+      }));
+
+      await fetch("/api/roster", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          staff_id: staffId,
+          date: dateKey,
+          shift: nextShift,
+          branch_id: selectedBranch,
+        }),
       });
     },
-    [weekStart, storageKey],
+    [weekStart, roster, selectedBranch],
   );
 
   const weekEnd = addDays(weekStart, 6);
