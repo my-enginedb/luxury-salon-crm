@@ -36,6 +36,8 @@ import {
   useWindowManager,
   type ModuleId,
 } from "@/components/workspace/window-manager-provider";
+import { DigitalClock } from "@/components/layout/digital-clock";
+import { usePreference, PREF, type ClockFormat } from "@/lib/preferences";
 
 const NAV_BTN =
   "flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-500";
@@ -148,6 +150,7 @@ export function TopBar() {
   const [search, setSearch] = useState("");
   const pathname = usePathname();
   const { openWindow, windows } = useWindowManager();
+  const [clockFormat] = usePreference<ClockFormat>(PREF.CLOCK_FORMAT, "standard");
 
   const hasTeamWindow = windows.some((w) =>
     (["staff", "attendance", "roster", "performance", "commission"] as ModuleId[]).includes(w.id)
@@ -250,6 +253,11 @@ export function TopBar() {
       </nav>
 
       <div className="flex-1" />
+
+      {/* Digital Clock */}
+      <div className="hidden sm:flex items-center mr-3 shrink-0">
+        <DigitalClock format={clockFormat} />
+      </div>
 
       {/* Quick actions */}
       <div className="flex items-center gap-1 mr-2 shrink-0">

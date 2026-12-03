@@ -20,6 +20,19 @@ const modules: Record<string, ComponentType> = {
   reports: dynamic(() => import("@/app/reports/page"), { loading: Loader }),
   marketing: dynamic(() => import("@/app/marketing/page"), { loading: Loader }),
   settings: dynamic(() => import("@/app/settings/page"), { loading: Loader }),
+  payroll: dynamic(() => import("@/app/payroll/page"), { loading: Loader }),
+  performance: dynamic(() => import("@/app/performance/page"), { loading: Loader }),
+  roster: dynamic(() => import("@/app/roster/page"), { loading: Loader }),
+  commission: dynamic(() => import("@/app/commission/page"), { loading: Loader }),
+  "accounting-dashboard": dynamic(() => import("@/app/accounting-dashboard/page"), { loading: Loader }),
+  "sales-entries": dynamic(() => import("@/app/sales-entries/page"), { loading: Loader }),
+  "purchase-entries": dynamic(() => import("@/app/purchase-entries/page"), { loading: Loader }),
+  "payments-receipts": dynamic(() => import("@/app/payments-receipts/page"), { loading: Loader }),
+  expenses: dynamic(() => import("@/app/expenses/page"), { loading: Loader }),
+  "cash-bank": dynamic(() => import("@/app/cash-bank/page"), { loading: Loader }),
+  ledgers: dynamic(() => import("@/app/ledgers/page"), { loading: Loader }),
+  "gst-tax": dynamic(() => import("@/app/gst-tax/page"), { loading: Loader }),
+  "financial-reports": dynamic(() => import("@/app/financial-reports/page"), { loading: Loader }),
 };
 
 export function ModuleContent({ moduleId }: { moduleId: ModuleId }) {
