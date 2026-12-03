@@ -4,8 +4,10 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useReducer,
+  useState,
   type ReactNode,
 } from "react";
 
@@ -49,6 +51,7 @@ export interface WindowState {
 interface State {
   windows: WindowState[];
   nextZ: number;
+  maxWindows: number; // 0 = unlimited
 }
 
 type Action =
@@ -65,7 +68,8 @@ type Action =
   | {
       type: "RESIZE";
       payload: { id: ModuleId; width: number; height: number };
-    };
+    }
+  | { type: "SET_MAX_WINDOWS"; payload: number };
 
 function getDefaultPosition(existingCount: number) {
   const vw = typeof window !== "undefined" ? window.innerWidth : 1200;
@@ -96,12 +100,20 @@ function reducer(state: State, action: Action): State {
           { type: "FOCUS", payload: action.payload.id }
         );
       }
-      const pos = getDefaultPosition(state.windows.length);
+      let currentWindows = state.windows;
+      if (state.maxWindows > 0 && currentWindows.length >= state.maxWindows) {
+        const sorted = [...currentWindows].sort((a, b) => a.zIndex - b.zIndex);
+        const toClose = sorted.slice(0, currentWindows.length - state.maxWindows + 1);
+        currentWindows = currentWindows.filter(
+          (w) => !toClose.some((c) => c.id === w.id)
+        );
+      }
+      const pos = getDefaultPosition(currentWindows.length);
       return {
         ...state,
         nextZ: state.nextZ + 1,
         windows: [
-          ...state.windows,
+          ...currentWindows,
           {
             id: action.payload.id,
             title: action.payload.title,
@@ -178,6 +190,15 @@ function reducer(state: State, action: Action): State {
             : w
         ),
       };
+    case "SET_MAX_WINDOWS": {
+      const max = action.payload;
+      let trimmed = state.windows;
+      if (max > 0 && trimmed.length > max) {
+        const sorted = [...trimmed].sort((a, b) => a.zIndex - b.zIndex);
+        trimmed = sorted.slice(sorted.length - max);
+      }
+      return { ...state, maxWindows: max, windows: trimmed };
+    }
     default:
       return state;
   }
@@ -185,6 +206,7 @@ function reducer(state: State, action: Action): State {
 
 interface WindowManagerContextValue {
   windows: WindowState[];
+  maxWindows: number;
   openWindow: (id: ModuleId, title: string, icon: string) => void;
   closeWindow: (id: ModuleId) => void;
   focusWindow: (id: ModuleId) => void;
@@ -193,17 +215,34 @@ interface WindowManagerContextValue {
   restoreWindow: (id: ModuleId) => void;
   moveWindow: (id: ModuleId, x: number, y: number) => void;
   resizeWindow: (id: ModuleId, width: number, height: number) => void;
+  setMaxWindows: (max: number) => void;
 }
 
 const WindowManagerContext = createContext<WindowManagerContextValue | null>(
   null
 );
 
+function readMaxWindows(): number {
+  if (typeof window === "undefined") return 0;
+  const stored = localStorage.getItem("salon_max_windows");
+  if (stored === null) return 0;
+  const n = Number(stored);
+  return Number.isFinite(n) && n >= 0 ? n : 0;
+}
+
 export function WindowManagerProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(reducer, {
     windows: [],
     nextZ: 100,
+    maxWindows: 0,
   });
+
+  useEffect(() => {
+    const saved = readMaxWindows();
+    if (saved !== state.maxWindows) {
+      dispatch({ type: "SET_MAX_WINDOWS", payload: saved });
+    }
+  }, []);
 
   const openWindow = useCallback(
     (id: ModuleId, title: string, icon: string) =>
@@ -240,10 +279,15 @@ export function WindowManagerProvider({ children }: { children: ReactNode }) {
       dispatch({ type: "RESIZE", payload: { id, width, height } }),
     []
   );
+  const setMaxWindows = useCallback((max: number) => {
+    localStorage.setItem("salon_max_windows", String(max));
+    dispatch({ type: "SET_MAX_WINDOWS", payload: max });
+  }, []);
 
   const value = useMemo(
     () => ({
       windows: state.windows,
+      maxWindows: state.maxWindows,
       openWindow,
       closeWindow,
       focusWindow,
@@ -252,9 +296,11 @@ export function WindowManagerProvider({ children }: { children: ReactNode }) {
       restoreWindow,
       moveWindow,
       resizeWindow,
+      setMaxWindows,
     }),
     [
       state.windows,
+      state.maxWindows,
       openWindow,
       closeWindow,
       focusWindow,
@@ -263,6 +309,7 @@ export function WindowManagerProvider({ children }: { children: ReactNode }) {
       restoreWindow,
       moveWindow,
       resizeWindow,
+      setMaxWindows,
     ]
   );
 

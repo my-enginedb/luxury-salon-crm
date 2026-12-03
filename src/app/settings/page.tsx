@@ -1,7 +1,8 @@
 "use client";
 
-import { Building2, Users, Shield, MessageSquare } from "lucide-react";
+import { Building2, Users, Shield, MessageSquare, Monitor } from "lucide-react";
 import { useBranch } from "@/components/providers/branch-provider";
+import { useWindowManager } from "@/components/workspace/window-manager-provider";
 import { MessageTemplateEditor } from "@/components/settings/message-template-editor";
 import { AutomationRulesConfig } from "@/components/settings/automation-rules-config";
 
@@ -9,12 +10,46 @@ function isValidGstin(gstin: string): boolean {
   return /^\d{2}[A-Z]{5}\d{4}[A-Z]\d[Z][A-Z0-9]$/.test(gstin);
 }
 
+const MAX_WINDOW_OPTIONS = [
+  { value: 2, label: "2 windows" },
+  { value: 3, label: "3 windows" },
+  { value: 4, label: "4 windows" },
+  { value: 0, label: "Unlimited" },
+];
+
 export default function SettingsPage() {
   const { branches, firms } = useBranch();
+  const { maxWindows, setMaxWindows } = useWindowManager();
 
   return (
     <div>
       <h1 className="mb-6 text-2xl font-bold">Settings</h1>
+
+      <div className="mb-6 rounded-xl border border-border bg-card overflow-hidden">
+        <div className="border-b border-border bg-muted/30 px-5 py-3 flex items-center gap-2">
+          <Monitor className="h-5 w-5 text-gold-700" />
+          <h2 className="font-semibold">Workspace</h2>
+        </div>
+        <div className="px-5 py-4 flex items-center justify-between">
+          <div>
+            <p className="text-sm font-medium">Maximum open windows</p>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Limit how many module windows can be open at once. The oldest window closes automatically when the limit is reached.
+            </p>
+          </div>
+          <select
+            value={maxWindows}
+            onChange={(e) => setMaxWindows(Number(e.target.value))}
+            className="rounded-lg border border-border bg-background px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-gold-500"
+          >
+            {MAX_WINDOW_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
 
       <div className="mb-6 rounded-xl border border-border bg-card overflow-hidden">
         <div className="border-b border-border bg-muted/30 px-5 py-3 flex items-center gap-2">
