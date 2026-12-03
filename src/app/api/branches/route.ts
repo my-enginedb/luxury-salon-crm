@@ -1,7 +1,9 @@
-import { NextResponse } from "next/server";
+import { connection, NextResponse } from "next/server";
 import { getSupabase, tenantId } from "@/lib/supabase";
 
 export async function GET() {
+  // Live data: never prerender this route at build time.
+  await connection();
   const sb = getSupabase();
   const tid = tenantId();
 
