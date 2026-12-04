@@ -205,13 +205,15 @@ export async function POST(req: NextRequest) {
   const total = discountedSubtotal + taxAmount;
 
   const fy = getFiscalYear();
-  const { data: seqResult } = await sb.rpc("salon_next_invoice_seq", {
-    p_tenant: tid,
-    p_firm: firm_id,
-    p_fy: fy,
-  });
-  const seq = typeof seqResult === "number" ? seqResult : 1;
   const fyShort = fy.replace("-", "");
+
+  const { count } = await sb
+    .from("salon_invoices")
+    .select("id", { count: "exact", head: true })
+    .eq("tenant_id", tid)
+    .eq("firm_id", firm_id)
+    .like("invoice_number", `%/${fyShort}`);
+  const seq = (count ?? 0) + 1;
   const invoiceNumber = `${seq}/${fyShort}`;
 
   const invoiceId = uid("inv");
@@ -220,6 +222,10 @@ export async function POST(req: NextRequest) {
   const paymentTotal = payments.reduce((s, p) => s + (p.amount || 0), 0);
   const isSingleLegacy = hasPayments && payments.length === 1 && payments[0].amount === 0;
   if (isSingleLegacy) payments[0].amount = total;
+  if (!isSingleLegacy && hasPayments && paymentTotal === discountedSubtotal && taxAmount > 0) {
+    const scale = total / discountedSubtotal;
+    for (const p of payments) p.amount = Math.round(p.amount * scale);
+  }
   const paidAmount = payments.reduce((s, p) => s + p.amount, 0);
   const paymentStatus = hasPayments && paidAmount >= total ? "paid" : "pending";
   const paidAt = paymentStatus === "paid" ? new Date().toISOString() : null;

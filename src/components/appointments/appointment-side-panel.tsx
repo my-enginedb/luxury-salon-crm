@@ -247,9 +247,10 @@ export function AppointmentSidePanel({
       }),
     });
 
-    const data = (await res.json()) as { invoice_number: string };
+    const data = await res.json();
     setProcessing(false);
-    setSuccess(data);
+    if (!res.ok) return;
+    setSuccess(data as { invoice_number: string });
     onPaymentComplete?.();
   };
 

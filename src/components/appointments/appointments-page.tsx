@@ -81,6 +81,10 @@ export default function AppointmentsPage() {
       setStaff(staffData);
       setAppointments(apptData.appointments);
       setStats(apptData.stats);
+      setSelectedAppt((prev) => {
+        if (!prev) return null;
+        return apptData.appointments.find((a: Appointment) => a.id === prev.id) ?? null;
+      });
     });
   }, [dateStr, selectedBranch, refreshKey]);
 

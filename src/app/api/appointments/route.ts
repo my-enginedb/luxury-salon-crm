@@ -25,14 +25,15 @@ export async function GET(req: NextRequest) {
   if (apptIds.length > 0) {
     const { data: svcRows } = await sb
       .from("salon_appointment_services")
-      .select("appointment_id, price, salon_services!service_id(name)")
+      .select("appointment_id, service_id, price, salon_services!service_id(name)")
       .in("appointment_id", apptIds);
 
-    const svcMap = new Map<string, { name: string; price: number }[]>();
+    const svcMap = new Map<string, { service_id: string; name: string; price: number }[]>();
     for (const row of svcRows ?? []) {
       const aId = row.appointment_id as string;
       if (!svcMap.has(aId)) svcMap.set(aId, []);
       svcMap.get(aId)!.push({
+        service_id: row.service_id as string,
         name: ((row.salon_services as unknown) as { name: string } | null)?.name ?? "",
         price: row.price as number,
       });
