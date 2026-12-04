@@ -474,7 +474,7 @@ export function NewAppointmentDialog({
               )}
               <button
                 className="text-sm text-gold-700 hover:underline"
-                onClick={() => setIsNewClient(true)}
+                onClick={() => { setIsNewClient(true); setErrors((prev) => { const { client, ...rest } = prev; return rest; }); }}
               >
                 + Add new client
               </button>
@@ -488,16 +488,16 @@ export function NewAppointmentDialog({
               <Input
                 placeholder="Client name"
                 value={newClientName}
-                onChange={(e) => setNewClientName(e.target.value)}
+                onChange={(e) => { setNewClientName(e.target.value); setErrors((prev) => { const { client, ...rest } = prev; return rest; }); }}
               />
               <Input
                 placeholder="+91 98765 43210"
                 value={newClientPhone}
-                onChange={(e) => setNewClientPhone(e.target.value)}
+                onChange={(e) => { setNewClientPhone(e.target.value); setErrors((prev) => { const { client, ...rest } = prev; return rest; }); }}
               />
               <button
                 className="text-sm text-gold-700 hover:underline"
-                onClick={() => setIsNewClient(false)}
+                onClick={() => { setIsNewClient(false); setErrors((prev) => { const { client, ...rest } = prev; return rest; }); }}
               >
                 Search existing client
               </button>
@@ -648,7 +648,7 @@ export function NewAppointmentDialog({
               <Input
                 type="date"
                 value={appointmentDate}
-                onChange={(e) => setAppointmentDate(e.target.value)}
+                onChange={(e) => { setAppointmentDate(e.target.value); setErrors((prev) => { const { date, ...rest } = prev; return rest; }); }}
               />
               {errors.date && (
                 <p className="text-sm text-red-600">{errors.date}</p>
