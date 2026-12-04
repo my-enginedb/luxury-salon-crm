@@ -99,7 +99,7 @@ export function NewAppointmentDialog({
       const now = new Date();
       const h = now.getHours();
       const m = Math.floor(now.getMinutes() / 15) * 15;
-      const clamped = h < 9 ? { h: 9, m: 0 } : h >= 20 ? { h: 20, m: 0 } : { h, m };
+      const clamped = h < 9 ? { h: 9, m: 0 } : h >= 21 ? { h: 20, m: 0 } : { h, m };
       setStartTime(
         `${String(clamped.h).padStart(2, "0")}:${String(clamped.m).padStart(2, "0")}`,
       );
@@ -163,6 +163,7 @@ export function NewAppointmentDialog({
     ]);
     setServiceSearch("");
     setServiceDropdownOpen(false);
+    setErrors((prev) => { const { services, ...rest } = prev; return rest; });
   };
 
   const removeService = (serviceId: string) => {
@@ -175,6 +176,7 @@ export function NewAppointmentDialog({
         e.service.id === serviceId ? { ...e, staffId } : e,
       ),
     );
+    setErrors((prev) => { const { serviceStaff, ...rest } = prev; return rest; });
   };
 
   // Filter services for dropdown — exclude already-added ones
@@ -207,9 +209,13 @@ export function NewAppointmentDialog({
       errs.serviceStaff = "Assign staff to each service";
     if (!appointmentDate) errs.date = "Date is required";
     if (!startTime) errs.time = "Start time is required";
+    if (startTime) {
+      const [sh] = startTime.split(":").map(Number);
+      if (sh < 9) errs.time = "Appointment starts before business hours (9 AM)";
+    }
     if (endTime) {
-      const [eh] = endTime.split(":").map(Number);
-      if (eh >= 22) errs.time = "Appointment ends past business hours (10 PM)";
+      const [eh, em] = endTime.split(":").map(Number);
+      if (eh > 21 || (eh === 21 && em > 0)) errs.time = "Appointment ends past business hours (9 PM)";
     }
     return errs;
   };
@@ -327,6 +333,7 @@ export function NewAppointmentDialog({
 
   const resetForm = () => {
     setClientSearch("");
+    setClientResults([]);
     setSelectedClient(null);
     setSelectedServices([]);
     setStartTime("10:00");
@@ -371,7 +378,7 @@ export function NewAppointmentDialog({
                   <Input
                     placeholder="Search by name or phone..."
                     value={clientSearch}
-                    onChange={(e) => setClientSearch(e.target.value)}
+                    onChange={(e) => { setClientSearch(e.target.value); setErrors((prev) => { const { client, ...rest } = prev; return rest; }); }}
                   />
                   {clientResults.length > 0 && (
                     <div className="absolute z-50 mt-1 max-h-40 w-full overflow-y-auto rounded-lg border bg-card shadow-lg">
@@ -383,6 +390,7 @@ export function NewAppointmentDialog({
                             setSelectedClient({ id: c.id, name: c.name });
                             setClientSearch("");
                             setClientResults([]);
+                            setErrors((prev) => { const { client, ...rest } = prev; return rest; });
                           }}
                         >
                           <span className="font-medium">{c.name}</span>
@@ -573,7 +581,7 @@ export function NewAppointmentDialog({
               <Input
                 type="time"
                 value={startTime}
-                onChange={(e) => setStartTime(e.target.value)}
+                onChange={(e) => { setStartTime(e.target.value); setErrors((prev) => { const { time, ...rest } = prev; return rest; }); }}
               />
               {errors.time && (
                 <p className="text-sm text-red-600">{errors.time}</p>

@@ -558,7 +558,7 @@ export function AppointmentDetailDialog({
                   {appt.is_paid ? (
                     <BadgeCheck className="h-4 w-4 text-green-600" />
                   ) : (
-                    <IndianRupee className="h-4 w-4 text-amber-600" />
+                    <Wallet className="h-4 w-4 text-amber-600" />
                   )}
                   <span className={`text-sm font-semibold ${appt.is_paid ? "text-green-700" : "text-amber-700"}`}>
                     {appt.is_paid ? "Payment Collected" : "Payment Due"}
@@ -644,7 +644,7 @@ export function AppointmentDetailDialog({
                     className="text-gray-600 border-gray-200 hover:bg-gray-50"
                   >
                     <Ban className="mr-1.5 h-3.5 w-3.5" />
-                    Cancel
+                    Cancel Appt
                   </Button>
                 </>
               )}

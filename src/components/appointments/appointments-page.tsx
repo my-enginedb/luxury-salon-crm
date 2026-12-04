@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 
 import { format, addDays, subDays, isToday } from "date-fns";
@@ -60,6 +60,8 @@ export default function AppointmentsPage() {
   const [nowMinutes, setNowMinutes] = useState(0);
   const [selectedAppt, setSelectedAppt] = useState<Appointment | null>(null);
   const [listFilter, setListFilter] = useState<string | null>(null);
+  const gridScrollRef = useRef<HTMLDivElement>(null);
+  const hasScrolledToNow = useRef(false);
 
   useEffect(() => {
     Promise.resolve().then(() => {
@@ -129,6 +131,14 @@ export default function AppointmentsPage() {
   };
 
   const nowLineTop = ((nowMinutes - START_HOUR * 60) / 15) * SLOT_H;
+
+  useEffect(() => {
+    if (!hasScrolledToNow.current && showNowLine && gridScrollRef.current && staff.length > 0) {
+      hasScrolledToNow.current = true;
+      const offset = Math.max(0, nowLineTop - 120);
+      gridScrollRef.current.scrollTop = offset;
+    }
+  }, [showNowLine, staff.length, nowLineTop]);
 
   const updateStatus = async (id: string, status: string) => {
     await fetch(`/api/appointments/${id}`, {
@@ -249,12 +259,12 @@ export default function AppointmentsPage() {
       {/* Row 2: Stats, spacer, View tabs */}
       <div className="mb-1 flex items-center gap-2">
         <div className="flex items-center gap-1">
-          <StatBadge icon={<CalendarIcon className="h-3.5 w-3.5 text-gold-700" />} value={stats.total} onClick={() => setListFilter("all")} />
-          <StatBadge icon={<Clock className="h-3.5 w-3.5 text-amber-600" />} value={stats.upcoming} onClick={() => setListFilter("upcoming")} />
-          <StatBadge icon={<UserCheck className="h-3.5 w-3.5 text-blue-600" />} value={stats.checked_in} onClick={() => setListFilter("checked_in")} />
-          <StatBadge icon={<Play className="h-3 w-3 text-violet-600 fill-violet-600" />} value={stats.in_service} onClick={() => setListFilter("in_progress")} />
-          <StatBadge icon={<CheckCircle2 className="h-3.5 w-3.5 text-green-600" />} value={stats.completed} onClick={() => setListFilter("completed")} />
-          <StatBadge icon={<XCircle className="h-3.5 w-3.5 text-red-500" />} value={stats.no_show} onClick={() => setListFilter("no_show")} />
+          <StatBadge icon={<CalendarIcon className="h-3.5 w-3.5 text-gold-700" />} value={stats.total} label="All" onClick={() => setListFilter("all")} />
+          <StatBadge icon={<Clock className="h-3.5 w-3.5 text-amber-600" />} value={stats.upcoming} label="Upcoming" onClick={() => setListFilter("upcoming")} />
+          <StatBadge icon={<UserCheck className="h-3.5 w-3.5 text-blue-600" />} value={stats.checked_in} label="Checked In" onClick={() => setListFilter("checked_in")} />
+          <StatBadge icon={<Play className="h-3 w-3 text-violet-600 fill-violet-600" />} value={stats.in_service} label="In Service" onClick={() => setListFilter("in_progress")} />
+          <StatBadge icon={<CheckCircle2 className="h-3.5 w-3.5 text-green-600" />} value={stats.completed} label="Done" onClick={() => setListFilter("completed")} />
+          <StatBadge icon={<XCircle className="h-3.5 w-3.5 text-red-500" />} value={stats.no_show} label="No Show" onClick={() => setListFilter("no_show")} />
         </div>
 
         <div className="flex-1" />
@@ -279,7 +289,7 @@ export default function AppointmentsPage() {
 
       {/* Day View Grid — CSS Grid */}
       <div className="flex-1 min-h-0 rounded-xl border border-border bg-card overflow-hidden">
-        <div className="h-full overflow-y-auto overflow-x-auto">
+        <div ref={gridScrollRef} className="h-full overflow-y-auto overflow-x-auto">
           <div
             className="grid"
             style={{
@@ -464,15 +474,17 @@ export default function AppointmentsPage() {
   );
 }
 
-function StatBadge({ icon, value, onClick }: { icon: React.ReactNode; value: number; onClick?: () => void }) {
+function StatBadge({ icon, value, label, onClick }: { icon: React.ReactNode; value: number; label: string; onClick?: () => void }) {
   return (
     <button
       type="button"
       onClick={onClick}
+      title={label}
       className="flex items-center gap-1 rounded-md border border-border/50 bg-card px-1.5 py-0.5 text-left transition-all cursor-pointer hover:border-gold-500/50 hover:bg-muted/30"
     >
       {icon}
       <span className="text-sm font-bold leading-none">{value}</span>
+      <span className="text-[10px] text-muted-foreground leading-none hidden sm:inline">{label}</span>
     </button>
   );
 }
