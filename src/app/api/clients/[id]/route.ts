@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSupabase, tenantId, uid } from "@/lib/supabase";
+import { tenantId, uid } from "@/lib/supabase";
+import { requireAuth } from "@/lib/auth/server";
 
 interface Params {
   params: Promise<{ id: string }>;
@@ -7,7 +8,9 @@ interface Params {
 
 export async function GET(_req: NextRequest, { params }: Params) {
   const { id } = await params;
-  const sb = getSupabase();
+  const auth = await requireAuth();
+  if (auth instanceof NextResponse) return auth;
+  const sb = auth.sb;
   const tid = tenantId();
 
   const { data: client } = await sb
@@ -113,7 +116,9 @@ export async function GET(_req: NextRequest, { params }: Params) {
 
 export async function PATCH(req: NextRequest, { params }: Params) {
   const { id } = await params;
-  const sb = getSupabase();
+  const auth = await requireAuth();
+  if (auth instanceof NextResponse) return auth;
+  const sb = auth.sb;
   const tid = tenantId();
 
   const body = await req.json();
@@ -165,7 +170,9 @@ export async function PATCH(req: NextRequest, { params }: Params) {
 
 export async function POST(req: NextRequest, { params }: Params) {
   const { id: clientId } = await params;
-  const sb = getSupabase();
+  const auth = await requireAuth();
+  if (auth instanceof NextResponse) return auth;
+  const sb = auth.sb;
   const tid = tenantId();
   const body = await req.json();
 

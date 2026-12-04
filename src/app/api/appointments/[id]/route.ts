@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSupabase, tenantId } from "@/lib/supabase";
+import { tenantId } from "@/lib/supabase";
 import { processAppointmentEvent } from "@/lib/appointment-events";
+import { requireAuth } from "@/lib/auth/server";
 
 const ALLOWED_TRANSITIONS: Record<string, string[]> = {
   upcoming: ["checked_in", "in_progress", "completed", "no_show", "cancelled"],
@@ -17,7 +18,9 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
-  const sb = getSupabase();
+  const auth = await requireAuth();
+  if (auth instanceof NextResponse) return auth;
+  const sb = auth.sb;
   const tid = tenantId();
   const body = await req.json();
 
@@ -87,7 +90,9 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
-  const sb = getSupabase();
+  const auth = await requireAuth();
+  if (auth instanceof NextResponse) return auth;
+  const sb = auth.sb;
   const tid = tenantId();
 
   const { data: current } = await sb

@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSupabase, tenantId, uid } from "@/lib/supabase";
+import { tenantId, uid } from "@/lib/supabase";
+import { requireAuth } from "@/lib/auth/server";
 
 export async function GET(req: NextRequest) {
-  const sb = getSupabase();
+  const auth = await requireAuth();
+  if (auth instanceof NextResponse) return auth;
+  const sb = auth.sb;
   const tid = tenantId();
   const search = req.nextUrl.searchParams.get("q");
   const limit = Number(req.nextUrl.searchParams.get("limit")) || 50;
@@ -30,7 +33,9 @@ function normalizePhone(raw: string): string {
 }
 
 export async function POST(req: NextRequest) {
-  const sb = getSupabase();
+  const auth = await requireAuth();
+  if (auth instanceof NextResponse) return auth;
+  const sb = auth.sb;
   const tid = tenantId();
   const body = await req.json();
 

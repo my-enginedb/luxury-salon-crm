@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSupabase, tenantId, uid } from "@/lib/supabase";
+import { tenantId, uid } from "@/lib/supabase";
+import { requireAuth } from "@/lib/auth/server";
 
 export async function GET(req: NextRequest) {
-  const sb = getSupabase();
+  const auth = await requireAuth();
+  if (auth instanceof NextResponse) return auth;
+  const sb = auth.sb;
   const tid = tenantId();
   const staffId = req.nextUrl.searchParams.get("staff_id");
   const status = req.nextUrl.searchParams.get("status");
@@ -22,7 +25,9 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const sb = getSupabase();
+  const auth = await requireAuth();
+  if (auth instanceof NextResponse) return auth;
+  const sb = auth.sb;
   const tid = tenantId();
   const body = await req.json();
 
@@ -59,7 +64,9 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
-  const sb = getSupabase();
+  const auth = await requireAuth();
+  if (auth instanceof NextResponse) return auth;
+  const sb = auth.sb;
   const body = await req.json();
 
   if (!body.id || !body.status) {

@@ -1,8 +1,11 @@
 import { NextResponse } from "next/server";
-import { getSupabase, tenantId } from "@/lib/supabase";
+import { tenantId } from "@/lib/supabase";
+import { requireAuth } from "@/lib/auth/server";
 
 export async function GET() {
-  const sb = getSupabase();
+  const auth = await requireAuth();
+  if (auth instanceof NextResponse) return auth;
+  const sb = auth.sb;
   const tid = tenantId();
 
   const [branchRes, firmRes] = await Promise.all([
