@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import { X, AlertTriangle, Search, Plus } from "lucide-react";
 import type { Staff, Service } from "@/lib/types";
 import { formatPaise } from "@/lib/types";
+import { formatPhone } from "@/lib/format";
 import { useToast } from "@/components/providers/toast-provider";
 
 interface Props {
@@ -53,6 +54,16 @@ interface SelectedServiceEntry {
   staffId: string;
 }
 
+interface ClientInfo {
+  id: string;
+  name: string;
+  phone: string;
+  last_visit_date: string | null;
+  advance_balance: number | null;
+  lifetime_spend: number | null;
+  total_visits: number | null;
+}
+
 export function NewAppointmentDialog({
   open,
   onOpenChange,
@@ -67,14 +78,9 @@ export function NewAppointmentDialog({
   const { toast } = useToast();
   const [services, setServices] = useState<Service[]>([]);
   const [clientSearch, setClientSearch] = useState("");
-  const [clientResults, setClientResults] = useState<
-    { id: string; name: string; phone: string }[]
-  >([]);
+  const [clientResults, setClientResults] = useState<ClientInfo[]>([]);
   const [clientSearching, setClientSearching] = useState(false);
-  const [selectedClient, setSelectedClient] = useState<{
-    id: string;
-    name: string;
-  } | null>(null);
+  const [selectedClient, setSelectedClient] = useState<ClientInfo | null>(null);
   const [selectedServices, setSelectedServices] = useState<SelectedServiceEntry[]>([]);
   const [appointmentDate, setAppointmentDate] = useState(date);
   const [startTime, setStartTime] = useState("10:00");
@@ -92,6 +98,7 @@ export function NewAppointmentDialog({
   const [serviceDropdownOpen, setServiceDropdownOpen] = useState(false);
   const [busySlots, setBusySlots] = useState<BusySlot[]>([]);
   const [staffByCategory, setStaffByCategory] = useState<Record<string, string[]>>({});
+  const [note, setNote] = useState("");
   const serviceSearchRef = useRef<HTMLInputElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -137,7 +144,7 @@ export function NewAppointmentDialog({
         .then((r) => r.json())
         .then((data) => {
           if (!ignore) {
-            setClientResults((data.clients ?? []) as { id: string; name: string; phone: string }[]);
+            setClientResults((data.clients ?? []) as ClientInfo[]);
             setClientSearching(false);
           }
         })
@@ -146,7 +153,6 @@ export function NewAppointmentDialog({
     return () => { ignore = true; clearTimeout(timer); };
   }, [clientSearch]);
 
-  // Close service dropdown on outside click
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
       if (
@@ -234,7 +240,6 @@ export function NewAppointmentDialog({
     setErrors((prev) => { const { serviceStaff, ...rest } = prev; return rest; });
   };
 
-  // Filter services for dropdown — exclude already-added ones
   const searchLower = serviceSearch.toLowerCase();
   const filteredServices = serviceSearch.length >= 1
     ? services.filter(
@@ -349,6 +354,7 @@ export function NewAppointmentDialog({
           end_time: endTime,
           duration: totalDuration,
           type: isWalkIn ? "walk_in" : "booked",
+          note: note || undefined,
           services: selectedServices.map((e) => ({
             id: e.service.id,
             price: e.service.price,
@@ -376,6 +382,7 @@ export function NewAppointmentDialog({
         setServiceSearch("");
         setStartTime(endTime || startTime);
         setClashResult(null);
+        setNote("");
       } else {
         onOpenChange(false);
         resetForm();
@@ -405,126 +412,156 @@ export function NewAppointmentDialog({
     setServiceDropdownOpen(false);
     setBusySlots([]);
     setStaffByCategory({});
+    setNote("");
+  };
+
+  const formatTime12 = (t: string) => {
+    if (!t) return "";
+    const [h, m] = t.split(":").map(Number);
+    const ampm = h >= 12 ? "PM" : "AM";
+    const h12 = h % 12 || 12;
+    return `${h12}:${String(m).padStart(2, "0")} ${ampm}`;
   };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>{isWalkIn ? "Walk-in Booking" : "New Appointment"}</DialogTitle>
+      <DialogContent className="sm:max-w-3xl max-h-[90vh] overflow-y-auto p-0">
+        <DialogHeader className="px-6 pt-5 pb-0">
+          <DialogTitle className="text-lg">{isWalkIn ? "Walk-in Booking" : "Create Appointment"}</DialogTitle>
         </DialogHeader>
 
-        <div className="space-y-4 pt-2">
-          {/* Client Selection */}
-          {!isNewClient ? (
-            <div className="space-y-2">
-              <Label>Client</Label>
-              {selectedClient ? (
-                <div className="flex items-center justify-between rounded-lg border px-3 py-2">
-                  <span className="font-medium">{selectedClient.name}</span>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      setSelectedClient(null);
-                      setClientSearch("");
-                    }}
-                  >
-                    Change
-                  </Button>
-                </div>
-              ) : (
+        <div className="px-6 pb-5 space-y-5">
+
+          {/* Client Section */}
+          <div className="space-y-3">
+            {!isNewClient ? (
+              <>
                 <div className="relative">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
                   <Input
-                    placeholder="Search by name or phone…"
+                    placeholder="Search customer by name or mobile..."
                     value={clientSearch}
                     onChange={(e) => { setClientSearch(e.target.value); setErrors((prev) => { const { client, ...rest } = prev; return rest; }); }}
                     className="pl-9"
                     autoFocus
                   />
                   {clientSearch.length >= 2 && (
-                    <div className="absolute z-50 mt-1 max-h-40 w-full overflow-y-auto rounded-lg border bg-card shadow-lg">
+                    <div className="absolute z-50 mt-1 max-h-48 w-full overflow-y-auto rounded-lg border bg-card shadow-lg">
                       {clientSearching ? (
-                        <div className="px-3 py-2 text-sm text-muted-foreground">Searching…</div>
+                        <div className="px-3 py-2 text-sm text-muted-foreground">Searching...</div>
                       ) : clientResults.length > 0 ? (
                         clientResults.map((c) => (
                           <button
                             key={c.id}
                             className="flex w-full items-center justify-between px-3 py-2 text-sm hover:bg-accent"
                             onClick={() => {
-                              setSelectedClient({ id: c.id, name: c.name });
+                              setSelectedClient(c);
                               setClientSearch("");
                               setClientResults([]);
                               setErrors((prev) => { const { client, ...rest } = prev; return rest; });
                             }}
                           >
                             <span className="font-medium">{c.name}</span>
-                            <span className="text-muted-foreground">
-                              {c.phone}
-                            </span>
+                            <span className="text-muted-foreground">{formatPhone(c.phone)}</span>
                           </button>
                         ))
                       ) : (
                         <div className="px-3 py-2 text-sm text-muted-foreground">
-                          No clients found — try a different spelling, or add a new client below
+                          No clients found
                         </div>
                       )}
                     </div>
                   )}
                 </div>
-              )}
-              <button
-                className="text-sm text-gold-700 hover:underline"
-                onClick={() => { setIsNewClient(true); setErrors((prev) => { const { client, ...rest } = prev; return rest; }); }}
-              >
-                + Add new client
-              </button>
-              {errors.client && (
-                <p className="text-sm text-red-600">{errors.client}</p>
-              )}
-            </div>
-          ) : (
-            <div className="space-y-2">
-              <Label>New Client</Label>
-              <Input
-                placeholder="Client name"
-                value={newClientName}
-                onChange={(e) => { setNewClientName(e.target.value); setErrors((prev) => { const { client, ...rest } = prev; return rest; }); }}
-              />
-              <Input
-                placeholder="+91 98765 43210"
-                value={newClientPhone}
-                onChange={(e) => { setNewClientPhone(e.target.value); setErrors((prev) => { const { client, ...rest } = prev; return rest; }); }}
-              />
-              <button
-                className="text-sm text-gold-700 hover:underline"
-                onClick={() => { setIsNewClient(false); setErrors((prev) => { const { client, ...rest } = prev; return rest; }); }}
-              >
-                Search existing client
-              </button>
-              {errors.client && (
-                <p className="text-sm text-red-600">{errors.client}</p>
-              )}
+                <div className="flex items-center gap-4">
+                  <button
+                    className="text-sm text-gold-700 hover:underline font-medium"
+                    onClick={() => { setIsNewClient(true); setErrors((prev) => { const { client, ...rest } = prev; return rest; }); }}
+                  >
+                    + Add New Customer
+                  </button>
+                  <label className="flex items-center gap-2 cursor-pointer ml-auto">
+                    <input
+                      type="checkbox"
+                      checked={isWalkIn}
+                      onChange={(e) => setIsWalkIn(e.target.checked)}
+                      className="h-4 w-4 rounded border-input accent-gold-500"
+                    />
+                    <span className="text-sm font-medium">Walk-in</span>
+                  </label>
+                </div>
+              </>
+            ) : (
+              <div className="space-y-2">
+                <Label className="text-sm font-semibold">New Customer</Label>
+                <div className="grid grid-cols-2 gap-3">
+                  <Input
+                    placeholder="Customer name"
+                    value={newClientName}
+                    onChange={(e) => { setNewClientName(e.target.value); setErrors((prev) => { const { client, ...rest } = prev; return rest; }); }}
+                    autoFocus
+                  />
+                  <Input
+                    placeholder="Mobile number"
+                    value={newClientPhone}
+                    onChange={(e) => { setNewClientPhone(e.target.value); setErrors((prev) => { const { client, ...rest } = prev; return rest; }); }}
+                  />
+                </div>
+                <button
+                  className="text-sm text-gold-700 hover:underline"
+                  onClick={() => { setIsNewClient(false); setErrors((prev) => { const { client, ...rest } = prev; return rest; }); }}
+                >
+                  Search existing customer
+                </button>
+              </div>
+            )}
+            {errors.client && (
+              <p className="text-sm text-red-600">{errors.client}</p>
+            )}
+          </div>
+
+          {/* Client Info Card — shown after selecting an existing client */}
+          {selectedClient && !isNewClient && (
+            <div className="rounded-lg border bg-muted/40 px-4 py-3">
+              <div className="flex items-center justify-between mb-2">
+                <span className="font-semibold text-sm">{selectedClient.name}</span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-6 px-2 text-xs"
+                  onClick={() => { setSelectedClient(null); setClientSearch(""); }}
+                >
+                  Change
+                </Button>
+              </div>
+              <div className="grid grid-cols-4 gap-x-6 gap-y-1 text-sm">
+                <div>
+                  <span className="text-muted-foreground">Mobile</span>
+                  <p className="font-medium">{formatPhone(selectedClient.phone)}</p>
+                </div>
+                <div>
+                  <span className="text-muted-foreground">Last Visit</span>
+                  <p className="font-medium">{selectedClient.last_visit_date || "—"}</p>
+                </div>
+                <div>
+                  <span className="text-muted-foreground">Balance</span>
+                  <p className="font-medium">{selectedClient.lifetime_spend != null ? formatPaise(selectedClient.lifetime_spend) : "—"}</p>
+                </div>
+                <div>
+                  <span className="text-muted-foreground">Advance</span>
+                  <p className="font-medium">{selectedClient.advance_balance != null ? formatPaise(selectedClient.advance_balance) : "0.00"}</p>
+                </div>
+              </div>
             </div>
           )}
 
-          {/* Walk-in toggle */}
-          <label className="flex items-center gap-2 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={isWalkIn}
-              onChange={(e) => setIsWalkIn(e.target.checked)}
-              className="h-4 w-4 rounded border-input accent-gold-500"
-            />
-            <span className="text-sm font-medium">Walk-in</span>
-          </label>
-
-          {/* Services — search-and-add with per-service staff */}
+          {/* Services Section */}
           <div className="space-y-2">
-            <Label>Services</Label>
+            <div className="flex items-center justify-between">
+              <Label className="text-sm font-semibold">Services</Label>
+            </div>
 
-            {/* Search input with dropdown */}
+            {/* Service search with dropdown */}
             <div className="relative">
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input
@@ -540,8 +577,6 @@ export function NewAppointmentDialog({
                 }}
                 className="pl-8"
               />
-
-              {/* Dropdown results */}
               {serviceDropdownOpen && filteredServices.length > 0 && (
                 <div
                   ref={dropdownRef}
@@ -568,7 +603,6 @@ export function NewAppointmentDialog({
                   ))}
                 </div>
               )}
-
               {serviceDropdownOpen && serviceSearch.length >= 1 && filteredServices.length === 0 && (
                 <div
                   ref={dropdownRef}
@@ -579,59 +613,61 @@ export function NewAppointmentDialog({
               )}
             </div>
 
-            {/* Added services list with per-service staff */}
+            {/* Services Table */}
             {selectedServices.length > 0 && (
-              <div className="space-y-2">
-                {selectedServices.map((entry) => (
-                  <div
-                    key={entry.service.id}
-                    className="rounded-lg border bg-card p-3 space-y-2"
-                  >
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <span className="font-medium text-sm">{entry.service.name}</span>
-                        <span className="text-xs text-muted-foreground">
-                          {entry.service.duration}m
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-medium text-gold-700">
-                          {formatPaise(entry.service.price)}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => removeService(entry.service.id)}
-                          className="rounded-full p-0.5 hover:bg-red-100 hover:text-red-600 transition-colors"
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                    <select
-                      value={entry.staffId}
-                      onChange={(e) =>
-                        updateServiceStaff(entry.service.id, e.target.value)
-                      }
-                      className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-500"
-                    >
-                      <option value="">Select staff</option>
-                      {(() => {
-                        const allowed = staffByCategory[entry.service.category_id];
-                        const filtered = allowed?.length
-                          ? staff.filter((s) => allowed.includes(s.id))
-                          : staff;
-                        return filtered.map((s) => {
-                          const busy = busyStaffIds.has(s.id);
-                          return (
-                            <option key={s.id} value={s.id} className={busy ? "text-muted-foreground" : ""}>
-                              {s.name} — {s.role}{busy ? ` ⚠ Busy ${getBusyLabel(s.id)}` : ""}
-                            </option>
-                          );
-                        });
-                      })()}
-                    </select>
-                  </div>
-                ))}
+              <div className="rounded-lg border overflow-hidden">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="bg-muted/50 text-left">
+                      <th className="px-3 py-2 font-semibold">Service</th>
+                      <th className="px-3 py-2 font-semibold text-right w-24">Rate</th>
+                      <th className="px-3 py-2 font-semibold w-44">Beautician</th>
+                      <th className="px-3 py-2 font-semibold text-center w-20">Time</th>
+                      <th className="px-3 py-2 w-10"></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {selectedServices.map((entry) => {
+                      const allowed = staffByCategory[entry.service.category_id];
+                      const filtered = allowed?.length
+                        ? staff.filter((s) => allowed.includes(s.id))
+                        : staff;
+                      return (
+                        <tr key={entry.service.id} className="border-t border-border/50">
+                          <td className="px-3 py-2 font-medium">{entry.service.name}</td>
+                          <td className="px-3 py-2 text-right text-gold-700 font-medium">{formatPaise(entry.service.price)}</td>
+                          <td className="px-3 py-2">
+                            <select
+                              value={entry.staffId}
+                              onChange={(e) => updateServiceStaff(entry.service.id, e.target.value)}
+                              className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-500"
+                            >
+                              <option value="">Select staff</option>
+                              {filtered.map((s) => {
+                                const busy = busyStaffIds.has(s.id);
+                                return (
+                                  <option key={s.id} value={s.id}>
+                                    {s.name}{busy ? ` (Busy ${getBusyLabel(s.id)})` : ""}
+                                  </option>
+                                );
+                              })}
+                            </select>
+                          </td>
+                          <td className="px-3 py-2 text-center text-muted-foreground">{entry.service.duration}m</td>
+                          <td className="px-3 py-2 text-center">
+                            <button
+                              type="button"
+                              onClick={() => removeService(entry.service.id)}
+                              className="rounded-full p-1 hover:bg-red-100 hover:text-red-600 transition-colors text-muted-foreground"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
             )}
 
@@ -643,10 +679,20 @@ export function NewAppointmentDialog({
             )}
           </div>
 
-          {/* Date & Time row */}
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-2">
-              <Label>Date</Label>
+          {/* Note */}
+          <div className="space-y-1">
+            <Label className="text-sm font-semibold">Note</Label>
+            <Input
+              placeholder="Add a note for this appointment..."
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+            />
+          </div>
+
+          {/* Date, Start Time, End Time */}
+          <div className="grid grid-cols-3 gap-3">
+            <div className="space-y-1">
+              <Label className="text-sm font-semibold">Date</Label>
               <Input
                 type="date"
                 value={appointmentDate}
@@ -656,12 +702,21 @@ export function NewAppointmentDialog({
                 <p className="text-sm text-red-600">{errors.date}</p>
               )}
             </div>
-            <div className="space-y-2">
-              <Label>Start Time</Label>
+            <div className="space-y-1">
+              <Label className="text-sm font-semibold">Start Time</Label>
               <Input
                 type="time"
                 value={startTime}
                 onChange={(e) => { setStartTime(e.target.value); setErrors((prev) => { const { time, ...rest } = prev; return rest; }); }}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-sm font-semibold">End Time</Label>
+              <Input
+                type="time"
+                value={endTime}
+                readOnly
+                className="bg-muted/50"
               />
               {errors.time && (
                 <p className="text-sm text-red-600">{errors.time}</p>
@@ -671,28 +726,21 @@ export function NewAppointmentDialog({
 
           {/* Summary bar */}
           {selectedServices.length > 0 && (
-            <div className="rounded-lg bg-muted px-3 py-2 text-sm">
-              <div className="flex items-center justify-between">
-                <div>
+            <div className="rounded-lg bg-muted px-4 py-2.5 text-sm flex items-center justify-between">
+              <div className="flex items-center gap-4">
+                <span>
                   <span className="text-muted-foreground">Duration:</span>{" "}
                   <span className="font-medium">{totalDuration} min</span>
-                  {endTime && (
-                    <>
-                      <span className="mx-1.5 text-muted-foreground">
-                        &middot;
-                      </span>
-                      <span className="text-muted-foreground">
-                        {startTime} &rarr; {endTime}
-                      </span>
-                    </>
-                  )}
-                </div>
-                <div>
-                  <span className="text-muted-foreground">Total:</span>{" "}
-                  <span className="font-semibold text-gold-700">
-                    {formatPaise(totalPrice)}
+                </span>
+                {endTime && (
+                  <span className="text-muted-foreground">
+                    {formatTime12(startTime)} &rarr; {formatTime12(endTime)}
                   </span>
-                </div>
+                )}
+              </div>
+              <div>
+                <span className="text-muted-foreground">Total:</span>{" "}
+                <span className="font-semibold text-gold-700">{formatPaise(totalPrice)}</span>
               </div>
             </div>
           )}
@@ -702,22 +750,19 @@ export function NewAppointmentDialog({
             <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
               <div>
-                <p className="font-medium text-amber-800">
-                  Time clash detected
-                </p>
+                <p className="font-medium text-amber-800">Time clash detected</p>
                 {clashes.map((c) => (
                   <p key={c.id} className="text-amber-700">
                     Existing: {c.start_time} &ndash; {c.end_time} ({c.status})
                   </p>
                 ))}
-                <p className="mt-1 text-amber-600">
-                  Change the time or staff to continue.
-                </p>
+                <p className="mt-1 text-amber-600">Change the time or staff to continue.</p>
               </div>
             </div>
           )}
 
-          <div className="flex justify-end gap-2 pt-2">
+          {/* Action buttons */}
+          <div className="flex justify-end gap-2 pt-1 border-t border-border/50">
             <Button variant="outline" onClick={() => { resetForm(); onOpenChange(false); }}>
               Cancel
             </Button>

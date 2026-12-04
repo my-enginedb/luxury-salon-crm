@@ -374,8 +374,8 @@ export default function AppointmentsPage() {
                     <div
                       key={`time-w-${slot}`}
                       className={cn(
-                        "flex items-start justify-end border-r pr-3 pt-0.5",
-                        isHour ? "border-b border-border/60" : isHalf ? "border-b border-border/30" : "border-b border-border/15",
+                        "flex items-start justify-end border-r border-r-gold-light/60 pr-3 pt-0.5",
+                        isHour ? "border-b border-gold-light/70" : isHalf ? "border-b border-gold-light/40" : "border-b border-gold-light/20",
                       )}
                       style={{ height: `${SLOT_H}px` }}
                     >
@@ -394,7 +394,7 @@ export default function AppointmentsPage() {
                 const dayAppts = weekAppointments.get(ds) || [];
                 const isCurrent = isToday(d);
                 return (
-                  <div key={`col-${ds}`} className={cn("relative border-r border-border/20 last:border-r-0", isCurrent && "bg-gold-50/30")}>
+                  <div key={`col-${ds}`} className={cn("relative border-r border-gold-light/60 last:border-r-0", isCurrent && "bg-gold-50/30")}>
                     {TIME_SLOTS.map((slot) => {
                       const min = parseInt(slot.split(":")[1], 10);
                       const isHour = min === 0;
@@ -403,10 +403,12 @@ export default function AppointmentsPage() {
                         <div
                           key={`${slot}-${ds}`}
                           className={cn(
-                            "cursor-pointer hover:bg-accent/30 transition-colors",
-                            isHour ? "border-b border-border/40" : isHalf ? "border-b border-border/20" : "border-b border-border/10",
+                            "cursor-pointer transition-colors",
+                            isHour ? "border-b border-gold-light/70" : isHalf ? "border-b border-gold-light/40" : "border-b border-gold-light/20",
                           )}
-                          style={{ height: `${SLOT_H}px` }}
+                          style={{ height: `${SLOT_H}px`, backgroundColor: "color-mix(in srgb, var(--gold-light) 18%, transparent)" }}
+                          onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = "color-mix(in srgb, var(--gold-light) 35%, transparent)"; }}
+                          onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = "color-mix(in srgb, var(--gold-light) 18%, transparent)"; }}
                           onClick={() => { setDate(d); setViewMode("Day"); }}
                         />
                       );
@@ -514,8 +516,8 @@ export default function AppointmentsPage() {
                     <div
                       key={`time-${slot}`}
                       className={cn(
-                        "flex items-start justify-end border-r pr-3 pt-0.5",
-                        isHour ? "border-b border-border/60" : isHalf ? "border-b border-border/30" : "border-b border-border/15",
+                        "flex items-start justify-end border-r border-r-gold-light/60 pr-3 pt-0.5",
+                        isHour ? "border-b border-gold-light/70" : isHalf ? "border-b border-gold-light/40" : "border-b border-gold-light/20",
                       )}
                       style={{ height: `${SLOT_H}px` }}
                     >
@@ -530,7 +532,7 @@ export default function AppointmentsPage() {
               </div>
 
               {displayStaff.map((s, colIdx) => (
-                <div key={s.id} className="relative border-r border-border/20 last:border-r-0">
+                <div key={s.id} className="relative border-r border-gold-light/60 last:border-r-0">
                   {TIME_SLOTS.map((slot) => {
                     const min = parseInt(slot.split(":")[1], 10);
                     const isHour = min === 0;
@@ -539,10 +541,12 @@ export default function AppointmentsPage() {
                       <div
                         key={`${slot}-${s.id}`}
                         className={cn(
-                          "cursor-pointer hover:bg-accent/30 transition-colors",
-                          isHour ? "border-b border-border/40" : isHalf ? "border-b border-border/20" : "border-b border-border/10",
+                          "cursor-pointer transition-colors",
+                          isHour ? "border-b border-gold-light/70" : isHalf ? "border-b border-gold-light/40" : "border-b border-gold-light/20",
                         )}
-                        style={{ height: `${SLOT_H}px` }}
+                        style={{ height: `${SLOT_H}px`, backgroundColor: "color-mix(in srgb, var(--gold-light) 18%, transparent)" }}
+                        onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = "color-mix(in srgb, var(--gold-light) 35%, transparent)"; }}
+                        onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = "color-mix(in srgb, var(--gold-light) 18%, transparent)"; }}
                         onClick={() => handleSlotClick(s.id, slot)}
                       />
                     );
