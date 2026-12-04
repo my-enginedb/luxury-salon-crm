@@ -42,6 +42,12 @@ interface ClashInfo {
   status: string;
 }
 
+interface BusySlot {
+  staff_id: string;
+  start_time: string;
+  end_time: string;
+}
+
 interface SelectedServiceEntry {
   service: Service;
   staffId: string;
@@ -83,6 +89,7 @@ export function NewAppointmentDialog({
   const [serviceSearch, setServiceSearch] = useState("");
   const [isWalkIn, setIsWalkIn] = useState(false);
   const [serviceDropdownOpen, setServiceDropdownOpen] = useState(false);
+  const [busySlots, setBusySlots] = useState<BusySlot[]>([]);
   const serviceSearchRef = useRef<HTMLInputElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -150,6 +157,35 @@ export function NewAppointmentDialog({
   };
 
   const endTime = computeEndTime();
+
+  useEffect(() => {
+    const dur = selectedServices.reduce((s, e) => s + e.service.duration, 0);
+    if (!open || !appointmentDate || !startTime || dur === 0) {
+      setBusySlots([]);
+      return;
+    }
+    const [h, m] = startTime.split(":").map(Number);
+    const endMin = h * 60 + m + dur;
+    const et = `${String(Math.floor(endMin / 60)).padStart(2, "0")}:${String(endMin % 60).padStart(2, "0")}`;
+    const params = new URLSearchParams({
+      date: appointmentDate,
+      start_time: startTime,
+      end_time: et,
+      ...(branchId ? { branch: branchId } : {}),
+    });
+    fetch(`/api/appointments/busy-staff?${params}`)
+      .then((r) => r.json())
+      .then((data: { busy: BusySlot[] }) => setBusySlots(data.busy ?? []))
+      .catch(() => setBusySlots([]));
+  }, [open, appointmentDate, startTime, selectedServices, branchId]);
+
+  const busyStaffIds = new Set(busySlots.map((b) => b.staff_id));
+
+  const getBusyLabel = (staffId: string): string => {
+    const slots = busySlots.filter((b) => b.staff_id === staffId);
+    if (slots.length === 0) return "";
+    return slots.map((s) => `${s.start_time.slice(0, 5)}–${s.end_time.slice(0, 5)}`).join(", ");
+  };
 
   const clashKey = `${primaryStaffId}|${appointmentDate}|${startTime}|${selectedServices.length}`;
   const clashes = clashResult?.key === clashKey ? clashResult.clashes : [];
@@ -345,6 +381,7 @@ export function NewAppointmentDialog({
     setServiceSearch("");
     setIsWalkIn(false);
     setServiceDropdownOpen(false);
+    setBusySlots([]);
   };
 
   return (
@@ -544,11 +581,14 @@ export function NewAppointmentDialog({
                       className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-500"
                     >
                       <option value="">Select staff</option>
-                      {staff.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.name} &mdash; {s.role}
-                        </option>
-                      ))}
+                      {staff.map((s) => {
+                        const busy = busyStaffIds.has(s.id);
+                        return (
+                          <option key={s.id} value={s.id} className={busy ? "text-muted-foreground" : ""}>
+                            {s.name} — {s.role}{busy ? ` ⚠ Busy ${getBusyLabel(s.id)}` : ""}
+                          </option>
+                        );
+                      })}
                     </select>
                   </div>
                 ))}
