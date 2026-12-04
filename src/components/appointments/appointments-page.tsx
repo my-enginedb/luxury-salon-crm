@@ -157,12 +157,12 @@ export default function AppointmentsPage() {
   const nowLineTop = ((nowMinutes - START_HOUR * 60) / 15) * SLOT_H;
 
   useEffect(() => {
-    if (!hasScrolledToNow.current && showNowLine && gridScrollRef.current && staff.length > 0) {
-      hasScrolledToNow.current = true;
+    if (!hasScrolledToNow.current && showNowLine && gridScrollRef.current) {
       const offset = Math.max(0, nowLineTop - 120);
       gridScrollRef.current.scrollTop = offset;
+      if (staff.length > 0) hasScrolledToNow.current = true;
     }
-  }, [showNowLine, staff.length, nowLineTop]);
+  }, [showNowLine, staff.length, nowLineTop, viewMode]);
 
   const updateStatus = async (id: string, status: string) => {
     await fetch(`/api/appointments/${id}`, {
@@ -480,26 +480,27 @@ export default function AppointmentsPage() {
             <div
               className="grid"
               style={{
-                gridTemplateColumns: `5rem repeat(${staffCount}, minmax(140px, 1fr))`,
+                gridTemplateColumns: `5rem repeat(${staffCount}, minmax(90px, 1fr))`,
                 gridTemplateRows: `auto ${SLOT_COUNT * SLOT_H}px`,
               }}
             >
-              <div className="sticky top-0 left-0 z-30 border-b border-r border-border bg-card h-14" />
+              <div className="sticky top-0 left-0 z-30 border-b border-r border-border bg-card h-[4.5rem]" />
 
               {displayStaff.map((s) => (
                 <div
                   key={s.id}
-                  className="sticky top-0 z-20 flex items-center gap-3 border-b border-r border-border bg-card px-4 py-3 last:border-r-0"
+                  className="sticky top-0 z-20 flex flex-col items-center justify-center gap-1 border-b border-r border-border bg-card px-1 py-2 last:border-r-0"
+                  title={`${s.name} — ${s.role}`}
                 >
                   <div
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-ink text-sm font-bold"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink text-xs font-bold"
                     style={{ backgroundColor: s.color }}
                   >
                     {s.name[0]}
                   </div>
-                  <div className="min-w-0">
-                    <div className="truncate font-semibold text-sm">{s.name}</div>
-                    <div className="truncate text-xs text-muted-foreground">{s.role}</div>
+                  <div className="w-full text-center min-w-0">
+                    <div className="truncate font-semibold text-[11px] leading-tight">{s.name.split(" ")[0]}</div>
+                    <div className="truncate text-[10px] text-muted-foreground leading-tight">{s.role}</div>
                   </div>
                 </div>
               ))}
@@ -559,7 +560,7 @@ export default function AppointmentsPage() {
                       <div
                         key={appt.id}
                         className={cn(
-                          "absolute left-1 right-1 rounded-lg border-l-4 px-2.5 py-1.5 shadow-sm cursor-pointer transition-all hover:shadow-md hover:scale-[1.01] z-10",
+                          "absolute left-0.5 right-0.5 rounded-lg border-l-4 px-1.5 py-1 shadow-sm cursor-pointer transition-all hover:shadow-md hover:scale-[1.01] z-10",
                           colors.bg,
                           colors.border,
                         )}
@@ -569,29 +570,31 @@ export default function AppointmentsPage() {
                         }}
                         onClick={() => setSelectedAppt(appt)}
                       >
-                        <div className="flex items-start justify-between gap-1">
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate text-sm font-semibold text-foreground leading-tight">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1">
+                            <span className="shrink-0">{getStatusIcon(appt.status, appt.is_paid)}</span>
+                            <p className="truncate text-xs font-semibold text-foreground leading-tight">
                               {appt.client_name}
                             </p>
-                            <p className="truncate text-xs text-muted-foreground mt-0.5">
-                              {serviceName}
-                              <span className="ml-1.5 opacity-60">({appt.duration}m)</span>
-                            </p>
                           </div>
-                          <div className="mt-0.5 shrink-0 flex items-center gap-1">
-                            {appt.type === "walk_in" && (
-                              <span className="rounded bg-orange-100 px-1 py-0.5 text-[9px] font-bold text-orange-700 leading-none">
-                                WALK-IN
-                              </span>
-                            )}
-                            {isUnbilled && (
-                              <span className="rounded bg-amber-100 px-1 py-0.5 text-[9px] font-bold text-amber-700 leading-none">
-                                UNBILLED
-                              </span>
-                            )}
-                            {getStatusIcon(appt.status, appt.is_paid)}
-                          </div>
+                          <p className="truncate text-[11px] text-muted-foreground mt-0.5 leading-tight">
+                            {serviceName}
+                            <span className="ml-1 opacity-60">({appt.duration}m)</span>
+                          </p>
+                          {(appt.type === "walk_in" || isUnbilled) && (
+                            <div className="flex items-center gap-1 mt-0.5">
+                              {appt.type === "walk_in" && (
+                                <span className="rounded bg-orange-100 px-1 py-0.5 text-[8px] font-bold text-orange-700 leading-none">
+                                  WALK-IN
+                                </span>
+                              )}
+                              {isUnbilled && (
+                                <span className="rounded bg-amber-100 px-1 py-0.5 text-[8px] font-bold text-amber-700 leading-none">
+                                  UNBILLED
+                                </span>
+                              )}
+                            </div>
+                          )}
                         </div>
                       </div>
                     );
@@ -666,7 +669,7 @@ function StatBadge({ icon, value, label, onClick }: { icon: React.ReactNode; val
     >
       {icon}
       <span className="text-sm font-bold leading-none">{value}</span>
-      <span className="text-[10px] text-muted-foreground leading-none hidden sm:inline">{label}</span>
+      <span className="text-[10px] text-muted-foreground leading-none">{label}</span>
     </button>
   );
 }
