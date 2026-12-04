@@ -265,8 +265,9 @@ export function NewAppointmentDialog({
     if (!appointmentDate) errs.date = "Date is required";
     if (!startTime) errs.time = "Start time is required";
     if (startTime) {
-      const [sh] = startTime.split(":").map(Number);
+      const [sh, sm] = startTime.split(":").map(Number);
       if (sh < 9) errs.time = "Appointment starts before business hours (9 AM)";
+      if (sh > 21 || (sh === 21 && sm > 0)) errs.time = "Appointment starts after business hours (9 PM)";
     }
     if (endTime) {
       const [eh, em] = endTime.split(":").map(Number);
