@@ -128,6 +128,7 @@ export function AppointmentSidePanel({
   ]);
   const [processing, setProcessing] = useState(false);
   const [success, setSuccess] = useState<{ invoice_number: string } | null>(null);
+  const [payError, setPayError] = useState<string | null>(null);
   const [lineDiscounts, setLineDiscounts] = useState<
     { discount: string; type: "fixed" | "pct" }[]
   >([]);
@@ -159,6 +160,7 @@ export function AppointmentSidePanel({
       setPayMode(false);
       setPaymentLines([{ method: "cash", amount: "", reference: "" }]);
       setSuccess(null);
+      setPayError(null);
       setLineDiscounts([]);
       setMessages([]);
       setEvents([]);
@@ -222,6 +224,7 @@ export function AppointmentSidePanel({
 
     if (validPayments.length === 0) return;
     setProcessing(true);
+    setPayError(null);
 
     const firm =
       firms.find((f) => f.id === appt.firm_id) ??
@@ -253,7 +256,11 @@ export function AppointmentSidePanel({
 
     const data = await res.json();
     setProcessing(false);
-    if (!res.ok) return;
+    if (!res.ok) {
+      setPayError((data as { error?: string }).error ?? "Payment failed. Please try again.");
+      return;
+    }
+    setPayError(null);
     setSuccess(data as { invoice_number: string });
     onPaymentComplete?.();
   };
@@ -330,6 +337,7 @@ export function AppointmentSidePanel({
             lineDiscounts={lineDiscounts}
             processing={processing}
             success={success}
+            payError={payError}
             payMode={payMode}
             setPayMode={setPayMode}
             setLineDiscounts={setLineDiscounts}
@@ -655,6 +663,7 @@ function PaymentTab({
   lineDiscounts,
   processing,
   success,
+  payError,
   payMode,
   setPayMode,
   setLineDiscounts,
@@ -674,6 +683,7 @@ function PaymentTab({
   lineDiscounts: { discount: string; type: "fixed" | "pct" }[];
   processing: boolean;
   success: { invoice_number: string } | null;
+  payError: string | null;
   payMode: boolean;
   setPayMode: (v: boolean) => void;
   setLineDiscounts: (v: { discount: string; type: "fixed" | "pct" }[]) => void;
@@ -878,6 +888,12 @@ function PaymentTab({
           </div>
         )}
       </div>
+
+      {payError && (
+        <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-md px-3 py-2">
+          {payError}
+        </p>
+      )}
 
       <Button
         onClick={handleCollect}

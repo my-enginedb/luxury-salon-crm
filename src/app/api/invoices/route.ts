@@ -207,16 +207,22 @@ export async function POST(req: NextRequest) {
   const fy = getFiscalYear();
   const fyShort = fy.replace("-", "");
 
-  const { count } = await sb
+  const { data: existing } = await sb
     .from("salon_invoices")
-    .select("id", { count: "exact", head: true })
+    .select("invoice_number")
     .eq("tenant_id", tid)
     .eq("firm_id", firm_id)
     .like("invoice_number", `%/${fyShort}`);
-  const seq = (count ?? 0) + 1;
-  const invoiceNumber = `${seq}/${fyShort}`;
 
-  const invoiceId = uid("inv");
+  let maxSeq = 0;
+  for (const row of existing ?? []) {
+    const num = parseInt((row.invoice_number as string).split("/")[0], 10);
+    if (!isNaN(num) && num > maxSeq) maxSeq = num;
+  }
+  let seq = maxSeq + 1;
+  let invoiceNumber = `${seq}/${fyShort}`;
+
+  let invoiceId = uid("inv");
 
   const hasPayments = payments.length > 0;
   const paymentTotal = payments.reduce((s, p) => s + (p.amount || 0), 0);
@@ -235,28 +241,40 @@ export async function POST(req: NextRequest) {
       ? "split"
       : null;
 
-  const { error: insertErr } = await sb.from("salon_invoices").insert({
-    id: invoiceId,
-    tenant_id: tid,
-    invoice_number: invoiceNumber,
-    appointment_id: appointment_id || null,
-    client_id,
-    firm_id,
-    branch_id,
-    subtotal,
-    discount,
-    tax_rate: 0,
-    cgst: totalCgst,
-    sgst: totalSgst,
-    tax_amount: taxAmount,
-    total,
-    amount_paid: paidAmount,
-    amount_due: Math.max(0, total - paidAmount),
-    payment_method: primaryMethod,
-    payment_status: paymentStatus,
-    paid_at: paidAt,
-    idempotency_key: idempotency_key || null,
-  });
+  let insertErr: { message: string; code?: string } | null = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt > 0) invoiceId = uid("inv");
+    const result = await sb.from("salon_invoices").insert({
+      id: invoiceId,
+      tenant_id: tid,
+      invoice_number: invoiceNumber,
+      appointment_id: appointment_id || null,
+      client_id,
+      firm_id,
+      branch_id,
+      subtotal,
+      discount,
+      tax_rate: 0,
+      cgst: totalCgst,
+      sgst: totalSgst,
+      tax_amount: taxAmount,
+      total,
+      amount_paid: paidAmount,
+      amount_due: Math.max(0, total - paidAmount),
+      payment_method: primaryMethod,
+      payment_status: paymentStatus,
+      paid_at: paidAt,
+      idempotency_key: idempotency_key || null,
+    });
+    insertErr = result.error;
+    if (!insertErr) break;
+    if (insertErr.code === "23505" && insertErr.message.includes("invoice_number")) {
+      seq++;
+      invoiceNumber = `${seq}/${fyShort}`;
+      continue;
+    }
+    break;
+  }
 
   if (insertErr) {
     return NextResponse.json(
