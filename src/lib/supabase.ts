@@ -1,23 +1,46 @@
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
-const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+/**
+ * Server-only Supabase access for the salon CRM.
+ *
+ * All salon_* tables are RLS-locked with no anon/authenticated grants
+ * (migration 20261204000010_salon_rls_lockdown). Every DB call therefore has to
+ * go through the service-role client from route handlers / server code.
+ * There is deliberately NO silent fallback to the anon key: a missing key must
+ * fail loudly instead of returning empty result sets.
+ */
 
-let client: SupabaseClient;
-let adminClient: SupabaseClient;
+if (typeof window !== "undefined") {
+  throw new Error("src/lib/supabase.ts is server-only and must not be imported from client components");
+}
+
+let adminClient: SupabaseClient | null = null;
+
+function requireEnv(name: string): string {
+  const value = process.env[name];
+  if (!value || value.trim() === "") {
+    throw new Error(`Missing required environment variable: ${name}`);
+  }
+  return value.trim();
+}
 
 export function getSupabase(): SupabaseClient {
-  if (serviceKey) {
-    if (!adminClient) {
-      adminClient = createClient(url, serviceKey);
-    }
-    return adminClient;
-  }
-  if (!client) {
-    client = createClient(url, anonKey);
-  }
-  return client;
+  if (adminClient) return adminClient;
+
+  const url = requireEnv("NEXT_PUBLIC_SUPABASE_URL");
+  const serviceKey = requireEnv("SUPABASE_SERVICE_ROLE_KEY");
+
+  adminClient = createClient(url, serviceKey, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+    },
+    global: {
+      headers: { "x-application-name": "luxury-salon-crm" },
+    },
+  });
+  return adminClient;
 }
 
 export function tenantId(): string {

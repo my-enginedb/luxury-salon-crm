@@ -9,6 +9,7 @@ import {
   Search,
   Bell,
   User,
+  LogOut,
   Calendar,
   Users,
   Scissors,
@@ -299,12 +300,17 @@ export function TopBar() {
             4
           </span>
         </button>
-        <button
-          className="flex h-7 w-7 items-center justify-center rounded-full bg-gold-500 text-ink transition-colors hover:bg-gold-500/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          aria-label="User menu"
-        >
-          <User className="h-4 w-4" />
-        </button>
+        <form action="/auth/signout" method="post">
+          <button
+            type="submit"
+            title="Sign out"
+            className="group flex h-7 w-7 items-center justify-center rounded-full bg-gold-500 text-ink transition-colors hover:bg-gold-500/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            aria-label="Sign out"
+          >
+            <User className="h-4 w-4 group-hover:hidden group-focus-visible:hidden" />
+            <LogOut className="hidden h-4 w-4 group-hover:block group-focus-visible:block" />
+          </button>
+        </form>
       </div>
     </header>
   );

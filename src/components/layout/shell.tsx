@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense } from "react";
+import { usePathname } from "next/navigation";
 import { TopBar } from "@/components/layout/top-bar";
 import { BranchProvider } from "@/components/providers/branch-provider";
 import { WindowManagerProvider } from "@/components/workspace/window-manager-provider";
@@ -24,7 +25,14 @@ function AppointmentsLoading() {
   );
 }
 
+const BARE_ROUTES = ["/login"];
+
 export function Shell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  if (BARE_ROUTES.some((r) => pathname === r || pathname?.startsWith(`${r}/`))) {
+    return <>{children}</>;
+  }
+
   return (
     <BranchProvider>
       <WindowManagerProvider>
