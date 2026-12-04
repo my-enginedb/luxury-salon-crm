@@ -90,6 +90,7 @@ export function NewAppointmentDialog({
   const [isWalkIn, setIsWalkIn] = useState(false);
   const [serviceDropdownOpen, setServiceDropdownOpen] = useState(false);
   const [busySlots, setBusySlots] = useState<BusySlot[]>([]);
+  const [staffByCategory, setStaffByCategory] = useState<Record<string, string[]>>({});
   const serviceSearchRef = useRef<HTMLInputElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -114,6 +115,10 @@ export function NewAppointmentDialog({
     fetch("/api/services")
       .then((r) => r.json())
       .then((data: Service[]) => setServices(data));
+    fetch("/api/staff/categories")
+      .then((r) => r.json())
+      .then((data: Record<string, string[]>) => setStaffByCategory(data))
+      .catch(() => setStaffByCategory({}));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, prefillStaffId, prefillTime, prefillWalkIn, date]);
 
@@ -382,6 +387,7 @@ export function NewAppointmentDialog({
     setIsWalkIn(false);
     setServiceDropdownOpen(false);
     setBusySlots([]);
+    setStaffByCategory({});
   };
 
   return (
@@ -581,14 +587,20 @@ export function NewAppointmentDialog({
                       className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-500"
                     >
                       <option value="">Select staff</option>
-                      {staff.map((s) => {
-                        const busy = busyStaffIds.has(s.id);
-                        return (
-                          <option key={s.id} value={s.id} className={busy ? "text-muted-foreground" : ""}>
-                            {s.name} — {s.role}{busy ? ` ⚠ Busy ${getBusyLabel(s.id)}` : ""}
-                          </option>
-                        );
-                      })}
+                      {(() => {
+                        const allowed = staffByCategory[entry.service.category_id];
+                        const filtered = allowed?.length
+                          ? staff.filter((s) => allowed.includes(s.id))
+                          : staff;
+                        return filtered.map((s) => {
+                          const busy = busyStaffIds.has(s.id);
+                          return (
+                            <option key={s.id} value={s.id} className={busy ? "text-muted-foreground" : ""}>
+                              {s.name} — {s.role}{busy ? ` ⚠ Busy ${getBusyLabel(s.id)}` : ""}
+                            </option>
+                          );
+                        });
+                      })()}
                     </select>
                   </div>
                 ))}
