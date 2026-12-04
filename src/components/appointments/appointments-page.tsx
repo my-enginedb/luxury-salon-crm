@@ -341,7 +341,7 @@ export default function AppointmentsPage() {
                 gridTemplateRows: `auto ${SLOT_COUNT * SLOT_H}px`,
               }}
             >
-              <div className="sticky top-0 left-0 z-30 border-b border-r border-border bg-card" />
+              <div className="sticky top-0 left-0 z-30 border-b border-r border-border bg-card h-11" />
 
               {weekDays.map((d) => {
                 const isCurrent = isToday(d);
@@ -484,7 +484,7 @@ export default function AppointmentsPage() {
                 gridTemplateRows: `auto ${SLOT_COUNT * SLOT_H}px`,
               }}
             >
-              <div className="sticky top-0 left-0 z-30 border-b border-r border-border bg-card" />
+              <div className="sticky top-0 left-0 z-30 border-b border-r border-border bg-card h-14" />
 
               {displayStaff.map((s) => (
                 <div
