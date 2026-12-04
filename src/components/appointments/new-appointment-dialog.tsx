@@ -397,6 +397,7 @@ export function NewAppointmentDialog({
     setIsNewClient(false);
     setNewClientName("");
     setNewClientPhone("");
+    setSaving(false);
     setErrors({});
     setClashResult(null);
     setServiceSearch("");
