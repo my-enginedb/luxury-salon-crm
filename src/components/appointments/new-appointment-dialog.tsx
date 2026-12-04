@@ -70,6 +70,7 @@ export function NewAppointmentDialog({
   const [clientResults, setClientResults] = useState<
     { id: string; name: string; phone: string }[]
   >([]);
+  const [clientSearching, setClientSearching] = useState(false);
   const [selectedClient, setSelectedClient] = useState<{
     id: string;
     name: string;
@@ -99,6 +100,7 @@ export function NewAppointmentDialog({
       resetForm();
       return;
     }
+    resetForm();
     setAppointmentDate(date);
     if (prefillWalkIn) setIsWalkIn(true);
     if (prefillTime) {
@@ -123,13 +125,25 @@ export function NewAppointmentDialog({
   }, [open, prefillStaffId, prefillTime, prefillWalkIn, date]);
 
   useEffect(() => {
-    const promise =
-      clientSearch.length >= 2
-        ? fetch(`/api/clients?q=${encodeURIComponent(clientSearch)}`)
-            .then((r) => r.json())
-            .then((data) => (data.clients ?? []) as { id: string; name: string; phone: string }[])
-        : Promise.resolve([] as { id: string; name: string; phone: string }[]);
-    promise.then(setClientResults);
+    if (clientSearch.length < 2) {
+      setClientResults([]);
+      setClientSearching(false);
+      return;
+    }
+    let ignore = false;
+    setClientSearching(true);
+    const timer = setTimeout(() => {
+      fetch(`/api/clients?q=${encodeURIComponent(clientSearch)}`)
+        .then((r) => r.json())
+        .then((data) => {
+          if (!ignore) {
+            setClientResults((data.clients ?? []) as { id: string; name: string; phone: string }[]);
+            setClientSearching(false);
+          }
+        })
+        .catch(() => { if (!ignore) { setClientResults([]); setClientSearching(false); } });
+    }, 250);
+    return () => { ignore = true; clearTimeout(timer); };
   }, [clientSearch]);
 
   // Close service dropdown on outside click
@@ -375,6 +389,7 @@ export function NewAppointmentDialog({
   const resetForm = () => {
     setClientSearch("");
     setClientResults([]);
+    setClientSearching(false);
     setSelectedClient(null);
     setSelectedServices([]);
     setStartTime("10:00");
@@ -418,30 +433,41 @@ export function NewAppointmentDialog({
                 </div>
               ) : (
                 <div className="relative">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
                   <Input
-                    placeholder="Search by name or phone..."
+                    placeholder="Search by name or phone…"
                     value={clientSearch}
                     onChange={(e) => { setClientSearch(e.target.value); setErrors((prev) => { const { client, ...rest } = prev; return rest; }); }}
+                    className="pl-9"
+                    autoFocus
                   />
-                  {clientResults.length > 0 && (
+                  {clientSearch.length >= 2 && (
                     <div className="absolute z-50 mt-1 max-h-40 w-full overflow-y-auto rounded-lg border bg-card shadow-lg">
-                      {clientResults.map((c) => (
-                        <button
-                          key={c.id}
-                          className="flex w-full items-center justify-between px-3 py-2 text-sm hover:bg-accent"
-                          onClick={() => {
-                            setSelectedClient({ id: c.id, name: c.name });
-                            setClientSearch("");
-                            setClientResults([]);
-                            setErrors((prev) => { const { client, ...rest } = prev; return rest; });
-                          }}
-                        >
-                          <span className="font-medium">{c.name}</span>
-                          <span className="text-muted-foreground">
-                            {c.phone}
-                          </span>
-                        </button>
-                      ))}
+                      {clientSearching ? (
+                        <div className="px-3 py-2 text-sm text-muted-foreground">Searching…</div>
+                      ) : clientResults.length > 0 ? (
+                        clientResults.map((c) => (
+                          <button
+                            key={c.id}
+                            className="flex w-full items-center justify-between px-3 py-2 text-sm hover:bg-accent"
+                            onClick={() => {
+                              setSelectedClient({ id: c.id, name: c.name });
+                              setClientSearch("");
+                              setClientResults([]);
+                              setErrors((prev) => { const { client, ...rest } = prev; return rest; });
+                            }}
+                          >
+                            <span className="font-medium">{c.name}</span>
+                            <span className="text-muted-foreground">
+                              {c.phone}
+                            </span>
+                          </button>
+                        ))
+                      ) : (
+                        <div className="px-3 py-2 text-sm text-muted-foreground">
+                          No clients found — try a different spelling, or add a new client below
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
