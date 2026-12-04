@@ -22,6 +22,7 @@ import {
   Calendar,
   StickyNote,
   Pencil,
+  X,
   CreditCard,
   UserCheck,
   BadgeCheck,
@@ -33,6 +34,8 @@ import {
   Wallet,
   Gift,
   FileText,
+  CalendarClock,
+  RefreshCw,
 } from "lucide-react";
 import type { Appointment, Staff, Firm } from "@/lib/types";
 import { formatPaise } from "@/lib/types";
@@ -47,6 +50,7 @@ interface Props {
   onStaffChange?: (id: string, staffId: string) => void;
   firms?: Firm[];
   onPaymentComplete?: () => void;
+  onReschedule?: () => void;
 }
 
 const STATUS_LABEL: Record<string, { label: string; color: string }> = {
@@ -83,6 +87,7 @@ export function AppointmentDetailDialog({
   onStaffChange,
   firms = [],
   onPaymentComplete,
+  onReschedule,
 }: Props) {
   const [payMode, setPayMode] = useState(false);
   const [paymentLines, setPaymentLines] = useState<PaymentLine[]>([
@@ -93,6 +98,10 @@ export function AppointmentDetailDialog({
   const [lineDiscounts, setLineDiscounts] = useState<
     { discount: string; type: "fixed" | "pct" }[]
   >([]);
+  const [rescheduling, setRescheduling] = useState(false);
+  const [reschedDate, setReschedDate] = useState("");
+  const [reschedTime, setReschedTime] = useState("");
+  const [reschedSaving, setReschedSaving] = useState(false);
 
   if (!appointment) return null;
 
@@ -126,8 +135,26 @@ export function AppointmentDetailDialog({
       setPaymentLines([{ method: "cash", amount: "", reference: "" }]);
       setSuccess(null);
       setLineDiscounts([]);
+      setRescheduling(false);
     }
     onOpenChange(v);
+  };
+
+  const handleReschedule = async () => {
+    setReschedSaving(true);
+    const [h, m] = reschedTime.split(":").map(Number);
+    const endMin = h * 60 + m + appt.duration;
+    const newEnd = `${String(Math.floor(endMin / 60)).padStart(2, "0")}:${String(endMin % 60).padStart(2, "0")}`;
+
+    await fetch(`/api/appointments/${appt.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ date: reschedDate, start_time: reschedTime, end_time: newEnd }),
+    });
+    setReschedSaving(false);
+    setRescheduling(false);
+    onReschedule?.();
+    handleClose(false);
   };
 
   const addPaymentLine = () => {
@@ -593,6 +620,56 @@ export function AppointmentDetailDialog({
             </div>
           )}
 
+          {rescheduling && (
+            <div className="rounded-lg border border-gold-500 ring-1 ring-gold-500/40 p-3 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1.5">
+                  <CalendarClock className="h-3.5 w-3.5 text-gold-700" />
+                  <span className="text-sm font-semibold">Reschedule</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setRescheduling(false)}
+                  className="rounded-full p-0.5 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="text-xs text-muted-foreground">Date</label>
+                  <Input
+                    type="date"
+                    value={reschedDate}
+                    onChange={(e) => setReschedDate(e.target.value)}
+                    className="h-8 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs text-muted-foreground">Start Time</label>
+                  <Input
+                    type="time"
+                    value={reschedTime}
+                    onChange={(e) => setReschedTime(e.target.value)}
+                    className="h-8 text-sm"
+                  />
+                </div>
+              </div>
+              <Button
+                size="sm"
+                onClick={handleReschedule}
+                disabled={reschedSaving || (reschedDate === appt.date && reschedTime === appt.start_time)}
+                className="w-full bg-gold-500 text-ink hover:bg-gold-500/90"
+              >
+                {reschedSaving ? (
+                  <><Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />Saving...</>
+                ) : (
+                  <><RefreshCw className="mr-1.5 h-3.5 w-3.5" />Confirm Reschedule</>
+                )}
+              </Button>
+            </div>
+          )}
+
           {appt.status !== "completed" && appt.status !== "cancelled" && (
             <div className="flex flex-wrap gap-2 border-t border-border pt-3">
               {appt.status === "upcoming" && (
@@ -624,6 +701,27 @@ export function AppointmentDetailDialog({
                 >
                   <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" />
                   Complete
+                </Button>
+              )}
+              {(appt.status === "checked_in" || appt.status === "in_progress") && (
+                <Button
+                  size="sm"
+                  onClick={() => { handleAction("completed"); setPayMode(true); }}
+                  className="bg-gold-500 text-ink hover:bg-gold-500/90"
+                >
+                  <Wallet className="mr-1.5 h-3.5 w-3.5" />
+                  Complete &amp; Pay
+                </Button>
+              )}
+              {(appt.status === "upcoming" || appt.status === "checked_in") && !rescheduling && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => { setRescheduling(true); setReschedDate(appt.date); setReschedTime(appt.start_time); }}
+                  className="text-gold-700 border-gold-200 hover:bg-gold-50"
+                >
+                  <CalendarClock className="mr-1.5 h-3.5 w-3.5" />
+                  Reschedule
                 </Button>
               )}
               {appt.status === "upcoming" && (
@@ -680,9 +778,10 @@ function StylistCell({
           <button
             type="button"
             onClick={() => setEditing(false)}
-            className="text-xs text-muted-foreground hover:text-foreground"
+            className="rounded-full p-0.5 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+            aria-label="Cancel editing"
           >
-            Cancel
+            <X className="h-3 w-3" />
           </button>
         </div>
         <select

@@ -52,6 +52,9 @@ export async function PATCH(
   }
 
   if (body.staff_id) updates.staff_id = body.staff_id;
+  if (body.date) updates.date = body.date;
+  if (body.start_time) updates.start_time = body.start_time;
+  if (body.end_time) updates.end_time = body.end_time;
 
   const { error: updateErr } = await sb
     .from("salon_appointments")

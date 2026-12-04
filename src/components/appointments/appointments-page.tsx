@@ -642,6 +642,7 @@ export default function AppointmentsPage() {
         onStaffChange={updateStaff}
         firms={firms}
         onPaymentComplete={() => setRefreshKey((k) => k + 1)}
+        onReschedule={() => { setSelectedAppt(null); setRefreshKey((k) => k + 1); }}
       />
 
       <AppointmentListDialog
