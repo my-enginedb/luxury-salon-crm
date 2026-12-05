@@ -10,7 +10,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { X, AlertTriangle, Search, Plus, Clock, FileText, Layers } from "lucide-react";
+import { X, AlertTriangle, Search, Plus, Clock, FileText, Layers, Palette, ChevronDown, ChevronUp } from "lucide-react";
 import type { Staff, Service } from "@/lib/types";
 import { formatPaise } from "@/lib/types";
 import { formatPhone } from "@/lib/format";
@@ -73,6 +73,20 @@ interface ClientInvoice {
   items?: { description: string; total: number }[];
 }
 
+interface ColourRecord {
+  id: string;
+  date: string;
+  brand: string;
+  product_name: string;
+  shade: string;
+  developer: string;
+  formula_notes: string;
+  processing_time: number | null;
+  result_notes: string;
+  staff_id: string | null;
+  salon_staff?: { name: string } | null;
+}
+
 export function NewAppointmentDialog({
   open,
   onOpenChange,
@@ -111,6 +125,10 @@ export function NewAppointmentDialog({
   const [activeTab, setActiveTab] = useState<"details" | "colour" | "billing" | "multi">("details");
   const [clientInvoices, setClientInvoices] = useState<ClientInvoice[]>([]);
   const [invoicesLoading, setInvoicesLoading] = useState(false);
+  const [colourRecords, setColourRecords] = useState<ColourRecord[]>([]);
+  const [colourLoading, setColourLoading] = useState(false);
+  const [showColourForm, setShowColourForm] = useState(false);
+  const [colourSaving, setColourSaving] = useState(false);
   const serviceSearchRef = useRef<HTMLInputElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -191,6 +209,19 @@ export function NewAppointmentDialog({
       .then((data) => setClientInvoices((data ?? []) as ClientInvoice[]))
       .catch(() => setClientInvoices([]))
       .finally(() => setInvoicesLoading(false));
+  }, [activeTab, selectedClient]);
+
+  useEffect(() => {
+    if (activeTab !== "colour" || !selectedClient) {
+      setColourRecords([]);
+      return;
+    }
+    setColourLoading(true);
+    fetch(`/api/colour-history?client_id=${selectedClient.id}`)
+      .then((r) => r.json())
+      .then((data) => setColourRecords((data ?? []) as ColourRecord[]))
+      .catch(() => setColourRecords([]))
+      .finally(() => setColourLoading(false));
   }, [activeTab, selectedClient]);
 
   const totalDuration = selectedServices.reduce((sum, e) => sum + e.service.duration, 0);
@@ -441,6 +472,10 @@ export function NewAppointmentDialog({
     setActiveTab("details");
     setClientInvoices([]);
     setInvoicesLoading(false);
+    setColourRecords([]);
+    setColourLoading(false);
+    setShowColourForm(false);
+    setColourSaving(false);
   };
 
   const formatTime12 = (t: string) => {
@@ -462,7 +497,7 @@ export function NewAppointmentDialog({
         <div className="flex border-b border-border/60 px-4 sm:px-6 gap-0.5 sm:gap-1 overflow-x-auto scrollbar-hide">
           {([
             { key: "details" as const, label: "Details", fullLabel: "Appointment Details", icon: null },
-            { key: "colour" as const, label: "Colour", fullLabel: "Colour History", icon: Clock },
+            { key: "colour" as const, label: "Colour", fullLabel: "Colour History", icon: Palette },
             { key: "billing" as const, label: "Billing", fullLabel: "Billing History", icon: FileText },
             { key: "multi" as const, label: "Multi", fullLabel: "Multi Appointments", icon: Layers },
           ]).map((tab) => (
@@ -906,19 +941,96 @@ export function NewAppointmentDialog({
             </>
           )}
         </div>
+        ) : activeTab === "colour" ? (
+        <div className="px-4 sm:px-6 pb-5 pt-2 min-h-[300px]">
+          {!selectedClient && !isNewClient ? (
+            <div className="flex flex-col items-center justify-center text-center py-12">
+              <div className="rounded-full bg-muted p-4 mb-4">
+                <Palette className="h-8 w-8 text-muted-foreground" />
+              </div>
+              <p className="text-sm text-muted-foreground">Select a client first to view their colour history.</p>
+            </div>
+          ) : isNewClient ? (
+            <div className="flex flex-col items-center justify-center text-center py-12">
+              <div className="rounded-full bg-muted p-4 mb-4">
+                <Palette className="h-8 w-8 text-muted-foreground" />
+              </div>
+              <p className="text-sm text-muted-foreground">New clients have no colour history yet.</p>
+              <p className="text-xs text-muted-foreground mt-1">Save the appointment first, then add colour records.</p>
+            </div>
+          ) : colourLoading ? (
+            <div className="flex items-center justify-center py-12">
+              <p className="text-sm text-muted-foreground">Loading colour history...</p>
+            </div>
+          ) : (
+            <>
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-sm font-semibold">
+                  {selectedClient?.name} &mdash; {colourRecords.length} record{colourRecords.length !== 1 ? "s" : ""}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setShowColourForm(!showColourForm)}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-gold-700 hover:underline"
+                >
+                  <Plus className="h-3 w-3" />
+                  Add Record
+                </button>
+              </div>
+
+              {showColourForm && (
+                <ColourForm
+                  clientId={selectedClient!.id}
+                  branchId={branchId}
+                  staff={staff}
+                  saving={colourSaving}
+                  onSave={async (record) => {
+                    setColourSaving(true);
+                    try {
+                      const res = await fetch("/api/colour-history", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify(record),
+                      });
+                      if (res.ok) {
+                        const saved = await res.json();
+                        setColourRecords([saved, ...colourRecords]);
+                        setShowColourForm(false);
+                      }
+                    } finally {
+                      setColourSaving(false);
+                    }
+                  }}
+                  onCancel={() => setShowColourForm(false)}
+                />
+              )}
+
+              {colourRecords.length === 0 && !showColourForm ? (
+                <div className="flex flex-col items-center justify-center text-center py-8">
+                  <div className="rounded-full bg-muted p-4 mb-4">
+                    <Palette className="h-8 w-8 text-muted-foreground" />
+                  </div>
+                  <p className="text-sm text-muted-foreground">No colour records yet for {selectedClient?.name}.</p>
+                  <p className="text-xs text-muted-foreground mt-1">Click &ldquo;Add Record&rdquo; above to add one.</p>
+                </div>
+              ) : (
+                <div className="space-y-3 mt-3">
+                  {colourRecords.map((rec) => (
+                    <ColourCard key={rec.id} record={rec} />
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+        </div>
         ) : (
         <div className="px-4 sm:px-6 pb-10 pt-6 flex flex-col items-center justify-center text-center min-h-[300px]">
           <div className="rounded-full bg-muted p-4 mb-4">
-            {activeTab === "colour" && <Clock className="h-8 w-8 text-muted-foreground" />}
-            {activeTab === "multi" && <Layers className="h-8 w-8 text-muted-foreground" />}
+            <Layers className="h-8 w-8 text-muted-foreground" />
           </div>
-          <h3 className="text-lg font-semibold mb-1">
-            {activeTab === "colour" && "Colour History"}
-            {activeTab === "multi" && "Multi Appointments"}
-          </h3>
+          <h3 className="text-lg font-semibold mb-1">Multi Appointments</h3>
           <p className="text-sm text-muted-foreground max-w-xs">
-            {activeTab === "colour" && "Track colour formulas, mixing ratios and application history for each client."}
-            {activeTab === "multi" && "Book multiple appointments at once for group visits or family bookings."}
+            Book multiple appointments at once for group visits or family bookings.
           </p>
           <span className="mt-4 inline-flex items-center rounded-full bg-gold-500/10 px-3 py-1 text-xs font-medium text-gold-700">
             Coming Soon
@@ -927,5 +1039,188 @@ export function NewAppointmentDialog({
         )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+function ColourCard({ record }: { record: ColourRecord }) {
+  const [expanded, setExpanded] = useState(false);
+  const stylistName = record.salon_staff?.name;
+
+  return (
+    <div className="rounded-lg border border-border overflow-hidden">
+      <button
+        type="button"
+        onClick={() => setExpanded(!expanded)}
+        className="w-full text-left px-3 py-2.5 hover:bg-muted/30 transition-colors"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              <span className="font-semibold text-sm truncate">{record.shade || "No shade"}</span>
+              {record.brand && (
+                <span className="shrink-0 rounded-full bg-gold-500/10 px-2 py-0.5 text-[10px] font-medium text-gold-700">
+                  {record.brand}
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-2 mt-0.5 text-xs text-muted-foreground">
+              <span>{new Date(record.date).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}</span>
+              {stylistName && <><span>&middot;</span><span>{stylistName}</span></>}
+              {record.developer && <><span>&middot;</span><span>{record.developer}</span></>}
+            </div>
+          </div>
+          {expanded ? <ChevronUp className="h-3.5 w-3.5 shrink-0 text-muted-foreground" /> : <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />}
+        </div>
+      </button>
+      {expanded && (
+        <div className="border-t border-border/50 px-3 py-2.5 space-y-1.5 bg-muted/20 text-sm">
+          {record.product_name && (
+            <div className="flex gap-2"><span className="text-muted-foreground shrink-0 w-24">Product</span><span>{record.product_name}</span></div>
+          )}
+          {record.developer && (
+            <div className="flex gap-2"><span className="text-muted-foreground shrink-0 w-24">Developer</span><span>{record.developer}</span></div>
+          )}
+          {record.formula_notes && (
+            <div className="flex gap-2"><span className="text-muted-foreground shrink-0 w-24">Formula</span><span className="whitespace-pre-wrap">{record.formula_notes}</span></div>
+          )}
+          {record.processing_time && (
+            <div className="flex gap-2"><span className="text-muted-foreground shrink-0 w-24">Processing</span><span>{record.processing_time} min</span></div>
+          )}
+          {record.result_notes && (
+            <div className="flex gap-2"><span className="text-muted-foreground shrink-0 w-24">Result</span><span className="whitespace-pre-wrap">{record.result_notes}</span></div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ColourForm({
+  clientId,
+  branchId,
+  staff,
+  saving,
+  onSave,
+  onCancel,
+}: {
+  clientId: string;
+  branchId: string;
+  staff: Staff[];
+  saving: boolean;
+  onSave: (record: Record<string, string | number | undefined>) => void;
+  onCancel: () => void;
+}) {
+  const [brand, setBrand] = useState("");
+  const [productName, setProductName] = useState("");
+  const [shade, setShade] = useState("");
+  const [developer, setDeveloper] = useState("");
+  const [formulaNotes, setFormulaNotes] = useState("");
+  const [processingTime, setProcessingTime] = useState("");
+  const [resultNotes, setResultNotes] = useState("");
+  const [staffId, setStaffId] = useState(staff[0]?.id ?? "");
+  const [date, setDate] = useState(new Date().toISOString().split("T")[0]);
+
+  return (
+    <div className="rounded-lg border border-gold-500 ring-1 ring-gold-500/40 p-3 space-y-3 mb-3">
+      <div className="flex items-center justify-between">
+        <span className="text-sm font-semibold flex items-center gap-1.5">
+          <Palette className="h-3.5 w-3.5 text-gold-700" />
+          New Colour Record
+        </span>
+        <button type="button" onClick={onCancel} className="rounded-full p-0.5 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors">
+          <X className="h-3 w-3" />
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <div>
+          <label className="text-xs text-muted-foreground">Brand *</label>
+          <Input value={brand} onChange={(e) => setBrand(e.target.value)} placeholder="e.g. L'Oréal, Schwarzkopf" className="h-8 text-sm" />
+        </div>
+        <div>
+          <label className="text-xs text-muted-foreground">Shade *</label>
+          <Input value={shade} onChange={(e) => setShade(e.target.value)} placeholder="e.g. 6.1 Dark Ash Blonde" className="h-8 text-sm" />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <div>
+          <label className="text-xs text-muted-foreground">Product Line</label>
+          <Input value={productName} onChange={(e) => setProductName(e.target.value)} placeholder="e.g. Majirel, Igora Royal" className="h-8 text-sm" />
+        </div>
+        <div>
+          <label className="text-xs text-muted-foreground">Developer</label>
+          <Input value={developer} onChange={(e) => setDeveloper(e.target.value)} placeholder="e.g. 20 vol, 30 vol" className="h-8 text-sm" />
+        </div>
+      </div>
+
+      <div>
+        <label className="text-xs text-muted-foreground">Formula / Mixing Notes</label>
+        <textarea
+          value={formulaNotes}
+          onChange={(e) => setFormulaNotes(e.target.value)}
+          placeholder="e.g. 1:1 ratio, 60g colour + 90ml developer"
+          className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm min-h-[60px] resize-y"
+        />
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+        <div>
+          <label className="text-xs text-muted-foreground">Processing (min)</label>
+          <Input type="number" value={processingTime} onChange={(e) => setProcessingTime(e.target.value)} placeholder="35" className="h-8 text-sm" />
+        </div>
+        <div>
+          <label className="text-xs text-muted-foreground">Stylist</label>
+          <select
+            value={staffId}
+            onChange={(e) => setStaffId(e.target.value)}
+            className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm"
+          >
+            <option value="">—</option>
+            {staff.map((s) => (
+              <option key={s.id} value={s.id}>{s.name}</option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="text-xs text-muted-foreground">Date</label>
+          <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="h-8 text-sm" />
+        </div>
+      </div>
+
+      <div>
+        <label className="text-xs text-muted-foreground">Result Notes</label>
+        <textarea
+          value={resultNotes}
+          onChange={(e) => setResultNotes(e.target.value)}
+          placeholder="How did it turn out? Any adjustments for next time?"
+          className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm min-h-[50px] resize-y"
+        />
+      </div>
+
+      <div className="flex justify-end gap-2 pt-1">
+        <Button size="sm" variant="outline" onClick={onCancel}>Cancel</Button>
+        <Button
+          size="sm"
+          disabled={!brand || !shade || saving}
+          onClick={() => onSave({
+            client_id: clientId,
+            branch_id: branchId,
+            staff_id: staffId || undefined,
+            date,
+            brand,
+            product_name: productName,
+            shade,
+            developer,
+            formula_notes: formulaNotes,
+            processing_time: processingTime ? parseInt(processingTime) : undefined,
+            result_notes: resultNotes,
+          })}
+          className="bg-gold-500 text-ink hover:bg-gold-500/90"
+        >
+          {saving ? "Saving..." : "Save Record"}
+        </Button>
+      </div>
+    </div>
   );
 }
