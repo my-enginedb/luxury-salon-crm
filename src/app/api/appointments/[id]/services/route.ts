@@ -22,12 +22,6 @@ export async function PUT(
   }
 
   const status = appt.status as string;
-  if (status === "completed" || status === "invoiced" || status === "cancelled") {
-    return NextResponse.json(
-      { error: `Cannot edit services on a ${status} appointment` },
-      { status: 422 },
-    );
-  }
 
   const services = body.services as Array<{
     service_id: string;

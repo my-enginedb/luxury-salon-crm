@@ -550,7 +550,7 @@ function DetailsTab({
       <div>
         <div className="flex items-center justify-between mb-2">
           <h4 className="text-sm font-semibold text-muted-foreground">Services</h4>
-          {!editingServices && appt.status !== "completed" && (appt.status as string) !== "invoiced" && appt.status !== "cancelled" && (
+          {!editingServices && (
             <button
               type="button"
               onClick={onStartEditServices}
