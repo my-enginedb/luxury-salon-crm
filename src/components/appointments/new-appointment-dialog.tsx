@@ -64,6 +64,15 @@ interface ClientInfo {
   total_visits: number | null;
 }
 
+interface ClientInvoice {
+  id: string;
+  invoice_number: string;
+  created_at: string;
+  total: number;
+  payment_status: string;
+  items?: { description: string; total: number }[];
+}
+
 export function NewAppointmentDialog({
   open,
   onOpenChange,
@@ -100,6 +109,8 @@ export function NewAppointmentDialog({
   const [staffByCategory, setStaffByCategory] = useState<Record<string, string[]>>({});
   const [note, setNote] = useState("");
   const [activeTab, setActiveTab] = useState<"details" | "colour" | "billing" | "multi">("details");
+  const [clientInvoices, setClientInvoices] = useState<ClientInvoice[]>([]);
+  const [invoicesLoading, setInvoicesLoading] = useState(false);
   const serviceSearchRef = useRef<HTMLInputElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -168,6 +179,19 @@ export function NewAppointmentDialog({
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
+
+  useEffect(() => {
+    if (activeTab !== "billing" || !selectedClient) {
+      setClientInvoices([]);
+      return;
+    }
+    setInvoicesLoading(true);
+    fetch(`/api/invoices?client_id=${selectedClient.id}`)
+      .then((r) => r.json())
+      .then((data) => setClientInvoices((data ?? []) as ClientInvoice[]))
+      .catch(() => setClientInvoices([]))
+      .finally(() => setInvoicesLoading(false));
+  }, [activeTab, selectedClient]);
 
   const totalDuration = selectedServices.reduce((sum, e) => sum + e.service.duration, 0);
   const totalPrice = selectedServices.reduce((sum, e) => sum + e.service.price, 0);
@@ -415,6 +439,8 @@ export function NewAppointmentDialog({
     setStaffByCategory({});
     setNote("");
     setActiveTab("details");
+    setClientInvoices([]);
+    setInvoicesLoading(false);
   };
 
   const formatTime12 = (t: string) => {
@@ -808,21 +834,89 @@ export function NewAppointmentDialog({
             </Button>
           </div>
         </div>
+        ) : activeTab === "billing" ? (
+        <div className="px-6 pb-5 pt-2 min-h-[300px]">
+          {!selectedClient && !isNewClient ? (
+            <div className="flex flex-col items-center justify-center text-center py-12">
+              <div className="rounded-full bg-muted p-4 mb-4">
+                <FileText className="h-8 w-8 text-muted-foreground" />
+              </div>
+              <p className="text-sm text-muted-foreground">Select a client first to view their billing history.</p>
+            </div>
+          ) : isNewClient ? (
+            <div className="flex flex-col items-center justify-center text-center py-12">
+              <div className="rounded-full bg-muted p-4 mb-4">
+                <FileText className="h-8 w-8 text-muted-foreground" />
+              </div>
+              <p className="text-sm text-muted-foreground">New clients have no billing history yet.</p>
+            </div>
+          ) : invoicesLoading ? (
+            <div className="flex items-center justify-center py-12">
+              <p className="text-sm text-muted-foreground">Loading invoices...</p>
+            </div>
+          ) : clientInvoices.length === 0 ? (
+            <div className="flex flex-col items-center justify-center text-center py-12">
+              <div className="rounded-full bg-muted p-4 mb-4">
+                <FileText className="h-8 w-8 text-muted-foreground" />
+              </div>
+              <p className="text-sm text-muted-foreground">No invoices found for {selectedClient?.name}.</p>
+            </div>
+          ) : (
+            <>
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-sm font-semibold">{selectedClient?.name} &mdash; {clientInvoices.length} invoice{clientInvoices.length !== 1 ? "s" : ""}</h3>
+              </div>
+              <div className="rounded-lg border overflow-hidden">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="bg-muted/50 text-left">
+                      <th className="px-3 py-2 font-semibold">Invoice #</th>
+                      <th className="px-3 py-2 font-semibold">Date</th>
+                      <th className="px-3 py-2 font-semibold">Services</th>
+                      <th className="px-3 py-2 font-semibold text-right">Total</th>
+                      <th className="px-3 py-2 font-semibold text-center">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {clientInvoices.map((inv) => (
+                      <tr key={inv.id} className="border-t border-border/50">
+                        <td className="px-3 py-2 font-medium">{inv.invoice_number}</td>
+                        <td className="px-3 py-2 text-muted-foreground">
+                          {new Date(inv.created_at).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}
+                        </td>
+                        <td className="px-3 py-2 text-muted-foreground truncate max-w-[200px]">
+                          {inv.items?.map((i) => i.description).join(", ") || "—"}
+                        </td>
+                        <td className="px-3 py-2 text-right font-medium text-gold-700">{formatPaise(inv.total)}</td>
+                        <td className="px-3 py-2 text-center">
+                          <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${
+                            inv.payment_status === "paid"
+                              ? "bg-emerald-100 text-emerald-700"
+                              : "bg-amber-100 text-amber-700"
+                          }`}>
+                            {inv.payment_status === "paid" ? "Paid" : "Pending"}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+        </div>
         ) : (
         <div className="px-6 pb-10 pt-6 flex flex-col items-center justify-center text-center min-h-[300px]">
           <div className="rounded-full bg-muted p-4 mb-4">
             {activeTab === "colour" && <Clock className="h-8 w-8 text-muted-foreground" />}
-            {activeTab === "billing" && <FileText className="h-8 w-8 text-muted-foreground" />}
             {activeTab === "multi" && <Layers className="h-8 w-8 text-muted-foreground" />}
           </div>
           <h3 className="text-lg font-semibold mb-1">
             {activeTab === "colour" && "Colour History"}
-            {activeTab === "billing" && "Billing History"}
             {activeTab === "multi" && "Multi Appointments"}
           </h3>
           <p className="text-sm text-muted-foreground max-w-xs">
             {activeTab === "colour" && "Track colour formulas, mixing ratios and application history for each client."}
-            {activeTab === "billing" && "View past invoices, payment history and outstanding balances for this client."}
             {activeTab === "multi" && "Book multiple appointments at once for group visits or family bookings."}
           </p>
           <span className="mt-4 inline-flex items-center rounded-full bg-gold-500/10 px-3 py-1 text-xs font-medium text-gold-700">

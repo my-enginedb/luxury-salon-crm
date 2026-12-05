@@ -8,6 +8,7 @@ export async function GET(req: NextRequest) {
   const sp = req.nextUrl.searchParams;
   const branch = sp.get("branch");
   const firm = sp.get("firm");
+  const clientId = sp.get("client_id");
   const status = sp.get("payment_status");
   const dateFrom = sp.get("from");
   const dateTo = sp.get("to");
@@ -19,6 +20,7 @@ export async function GET(req: NextRequest) {
 
   if (branch) query = query.eq("branch_id", branch);
   if (firm) query = query.eq("firm_id", firm);
+  if (clientId) query = query.eq("client_id", clientId);
   if (status) query = query.eq("payment_status", status);
   if (dateFrom) query = query.gte("created_at", dateFrom);
   if (dateTo) query = query.lte("created_at", dateTo + "T23:59:59");
