@@ -34,7 +34,7 @@ export async function GET(req: NextRequest) {
         .from("salon_appointment_services")
         .select("appointment_id, service_id, price, staff_id, salon_services!service_id(name), salon_staff!staff_id(name)")
         .in("appointment_id", apptIds);
-      svcRows = fallback.data;
+      svcRows = fallback.data as typeof svcRows;
     }
 
     const svcMap = new Map<string, { service_id: string; name: string; price: number; staff_id: string | null; staff_name: string | null; start_time: string | null; end_time: string | null; duration: number | null; line_status: string | null }[]>();
