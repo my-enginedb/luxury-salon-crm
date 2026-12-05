@@ -66,6 +66,15 @@ export async function PATCH(
     return NextResponse.json({ error: updateErr.message }, { status: 500 });
   }
 
+  if (body.status) {
+    await sb
+      .from("salon_appointment_services")
+      .update({ line_status: body.status })
+      .eq("appointment_id", id)
+      .eq("tenant_id", tid)
+      .then(() => {});
+  }
+
   if (body.status && body.status !== current.status) {
     processAppointmentEvent("status_changed", {
       appointment: {

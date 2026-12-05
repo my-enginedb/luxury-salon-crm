@@ -23,12 +23,21 @@ export async function GET(req: NextRequest) {
   const apptIds = (appointments ?? []).map((a) => a.id as string);
 
   if (apptIds.length > 0) {
-    const { data: svcRows } = await sb
+    let { data: svcRows } = await sb
       .from("salon_appointment_services")
-      .select("appointment_id, service_id, price, salon_services!service_id(name)")
-      .in("appointment_id", apptIds);
+      .select("appointment_id, service_id, price, staff_id, start_time, end_time, duration, line_status, sort_order, salon_services!service_id(name), salon_staff!staff_id(name)")
+      .in("appointment_id", apptIds)
+      .order("sort_order", { ascending: true });
 
-    const svcMap = new Map<string, { service_id: string; name: string; price: number }[]>();
+    if (!svcRows) {
+      const fallback = await sb
+        .from("salon_appointment_services")
+        .select("appointment_id, service_id, price, staff_id, salon_services!service_id(name), salon_staff!staff_id(name)")
+        .in("appointment_id", apptIds);
+      svcRows = fallback.data;
+    }
+
+    const svcMap = new Map<string, { service_id: string; name: string; price: number; staff_id: string | null; staff_name: string | null; start_time: string | null; end_time: string | null; duration: number | null; line_status: string | null }[]>();
     for (const row of svcRows ?? []) {
       const aId = row.appointment_id as string;
       if (!svcMap.has(aId)) svcMap.set(aId, []);
@@ -36,6 +45,12 @@ export async function GET(req: NextRequest) {
         service_id: row.service_id as string,
         name: ((row.salon_services as unknown) as { name: string } | null)?.name ?? "",
         price: row.price as number,
+        staff_id: (row.staff_id as string) ?? null,
+        staff_name: ((row.salon_staff as unknown) as { name: string } | null)?.name ?? null,
+        start_time: (row.start_time as string) ?? null,
+        end_time: (row.end_time as string) ?? null,
+        duration: (row.duration as number) ?? null,
+        line_status: (row.line_status as string) ?? null,
       });
     }
     for (const a of appointments ?? []) {
@@ -159,22 +174,42 @@ export async function POST(req: NextRequest) {
   }
 
   if (Array.isArray(body.services) && body.services.length > 0) {
-    const rows = (
-      body.services as Array<{ id: string; price: number; staff_id?: string }>
-    ).map((svc) => ({
+    const visitStatus = walkIn ? "checked_in" : "upcoming";
+    const svcs = body.services as Array<{
+      id: string;
+      price: number;
+      staff_id?: string;
+      start_time?: string;
+      end_time?: string;
+      duration?: number;
+    }>;
+    const rows = svcs.map((svc, idx) => ({
       id: uid("as"),
       tenant_id: tid,
       appointment_id: id,
       service_id: svc.id,
       price: svc.price,
-      ...(svc.staff_id ? { staff_id: svc.staff_id } : {}),
+      staff_id: svc.staff_id || body.staff_id,
+      start_time: svc.start_time || body.start_time,
+      end_time: svc.end_time || body.end_time,
+      duration: svc.duration || body.duration,
+      line_status: visitStatus,
+      sort_order: idx,
     }));
     const { error: svcErr } = await sb.from("salon_appointment_services").insert(rows);
     if (svcErr) {
-      return NextResponse.json(
-        { error: svcErr.message },
-        { status: 500 },
-      );
+      const fallbackRows = svcs.map((svc) => ({
+        id: uid("as"),
+        tenant_id: tid,
+        appointment_id: id,
+        service_id: svc.id,
+        price: svc.price,
+        ...(svc.staff_id ? { staff_id: svc.staff_id } : {}),
+      }));
+      const { error: fbErr } = await sb.from("salon_appointment_services").insert(fallbackRows);
+      if (fbErr) {
+        return NextResponse.json({ error: fbErr.message }, { status: 500 });
+      }
     }
   }
 

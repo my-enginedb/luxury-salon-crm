@@ -467,16 +467,37 @@ function DetailsTab({
         </div>
       </div>
 
-      {/* Services */}
+      {/* Services (visit lines) */}
       <div>
         <h4 className="text-sm font-semibold text-muted-foreground mb-2">Services</h4>
         <div className="rounded-lg border border-border divide-y divide-border/40">
           {appt.services.map((s, i) => (
-            <div key={i} className="flex items-center justify-between px-3 py-2">
-              <span className="text-sm font-medium">{s.name}</span>
-              <span className="text-sm font-semibold text-gold-700">
-                {formatPaise(s.price)}
-              </span>
+            <div key={i} className="px-3 py-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-medium">{s.name}</span>
+                <span className="text-sm font-semibold text-gold-700">
+                  {formatPaise(s.price)}
+                </span>
+              </div>
+              {(s.staff_name || s.start_time) && (
+                <div className="flex items-center gap-3 mt-1 text-xs text-muted-foreground">
+                  {s.staff_name && s.staff_name !== appt.staff_name && (
+                    <span className="flex items-center gap-1">
+                      <Scissors className="h-3 w-3" />
+                      {s.staff_name}
+                    </span>
+                  )}
+                  {s.start_time && s.end_time && (
+                    <span className="flex items-center gap-1">
+                      <Clock className="h-3 w-3" />
+                      {s.start_time}&ndash;{s.end_time}
+                    </span>
+                  )}
+                  {s.duration && (
+                    <span>{s.duration}m</span>
+                  )}
+                </div>
+              )}
             </div>
           ))}
           {appt.services.length > 1 && (

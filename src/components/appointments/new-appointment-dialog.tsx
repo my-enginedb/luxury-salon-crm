@@ -424,11 +424,21 @@ export function NewAppointmentDialog({
           duration: totalDuration,
           type: isWalkIn ? "walk_in" : "booked",
           note: note || undefined,
-          services: selectedServices.map((e) => ({
-            id: e.service.id,
-            price: e.service.price,
-            staff_id: e.staffId,
-          })),
+          services: selectedServices.map((e, idx) => {
+            const [sh, sm] = startTime.split(":").map(Number);
+            const priorDur = selectedServices.slice(0, idx).reduce((s, x) => s + x.service.duration, 0);
+            const lineStartMin = sh * 60 + sm + priorDur;
+            const lineEndMin = lineStartMin + e.service.duration;
+            const fmt = (mins: number) => `${String(Math.floor(mins / 60)).padStart(2, "0")}:${String(mins % 60).padStart(2, "0")}`;
+            return {
+              id: e.service.id,
+              price: e.service.price,
+              staff_id: e.staffId,
+              start_time: fmt(lineStartMin),
+              end_time: fmt(lineEndMin),
+              duration: e.service.duration,
+            };
+          }),
         }),
       });
 

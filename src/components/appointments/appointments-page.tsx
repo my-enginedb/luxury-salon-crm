@@ -468,11 +468,9 @@ export default function AppointmentsPage() {
                   style={selectedStaffIdx === idx ? { backgroundColor: s.color } : undefined}
                 >
                   <div
-                    className="h-5 w-5 rounded-full flex items-center justify-center text-[10px] font-bold text-ink"
-                    style={{ backgroundColor: selectedStaffIdx === idx ? "rgba(255,255,255,0.3)" : s.color }}
-                  >
-                    {s.name[0]}
-                  </div>
+                    className="h-2.5 w-2.5 rounded-full shrink-0"
+                    style={{ backgroundColor: selectedStaffIdx === idx ? "rgba(255,255,255,0.4)" : s.color }}
+                  />
                   {s.name}
                 </button>
               ))}
@@ -486,7 +484,7 @@ export default function AppointmentsPage() {
                 gridTemplateRows: `auto ${SLOT_COUNT * SLOT_H}px`,
               }}
             >
-              <div className="sticky top-0 left-0 z-30 border-b border-r border-border bg-card h-[4.5rem]" />
+              <div className="sticky top-0 left-0 z-30 border-b border-r border-border bg-card h-14" />
 
               {displayStaff.map((s) => (
                 <div
@@ -495,11 +493,9 @@ export default function AppointmentsPage() {
                   title={`${s.name} — ${s.role}`}
                 >
                   <div
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink text-xs font-bold"
+                    className="h-3 w-3 rounded-full shrink-0"
                     style={{ backgroundColor: s.color }}
-                  >
-                    {s.name[0]}
-                  </div>
+                  />
                   <div className="w-full text-center min-w-0">
                     <div className="truncate font-semibold text-[11px] leading-tight">{s.name.split(" ")[0]}</div>
                     <div className="truncate text-[10px] text-muted-foreground leading-tight">{s.role}</div>

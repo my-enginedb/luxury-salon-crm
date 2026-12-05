@@ -80,7 +80,18 @@ export interface Appointment {
   checked_in_at: string | null;
   group_id: string | null;
   notes: string | null;
-  services: { name: string; price: number; discount?: number; discount_type?: "fixed" | "pct" }[];
+  services: {
+    name: string;
+    price: number;
+    discount?: number;
+    discount_type?: "fixed" | "pct";
+    staff_id?: string | null;
+    staff_name?: string | null;
+    start_time?: string | null;
+    end_time?: string | null;
+    duration?: number | null;
+    line_status?: string | null;
+  }[];
 }
 
 export interface Payment {

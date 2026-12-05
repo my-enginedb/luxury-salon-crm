@@ -55,19 +55,21 @@ export async function GET(req: NextRequest) {
     date: string;
   }[];
 
-  const completedApptIds = appointments
-    .filter((a) => a.status === "completed")
-    .map((a) => a.id);
+  const apptIds = appointments.map((a) => a.id);
 
-  let serviceRevMap: Record<string, number> = {};
-  if (completedApptIds.length > 0) {
+  // Revenue is now attributed per-line: each service line's staff_id earns that line's revenue
+  const staffRevenue: Record<string, number> = {};
+  if (apptIds.length > 0) {
+    const completedIds = new Set(
+      appointments.filter((a) => a.status === "completed").map((a) => a.id),
+    );
     const { data: svcRows } = await sb
       .from("salon_appointment_services")
-      .select("appointment_id, price")
-      .in("appointment_id", completedApptIds);
-    for (const r of (svcRows ?? []) as { appointment_id: string; price: number }[]) {
-      serviceRevMap[r.appointment_id] =
-        (serviceRevMap[r.appointment_id] || 0) + (r.price || 0);
+      .select("appointment_id, staff_id, price")
+      .in("appointment_id", apptIds);
+    for (const r of (svcRows ?? []) as { appointment_id: string; staff_id: string | null; price: number }[]) {
+      if (!completedIds.has(r.appointment_id) || !r.staff_id) continue;
+      staffRevenue[r.staff_id] = (staffRevenue[r.staff_id] || 0) + (r.price || 0);
     }
   }
 
@@ -76,10 +78,7 @@ export async function GET(req: NextRequest) {
     const completed = myAppts.filter((a) => a.status === "completed");
     const noShows = myAppts.filter((a) => a.status === "no_show").length;
     const cancelled = myAppts.filter((a) => a.status === "cancelled").length;
-    const revenue = completed.reduce(
-      (sum, a) => sum + (serviceRevMap[a.id] || 0),
-      0,
-    );
+    const revenue = staffRevenue[s.id] || 0;
     const commissionEarned = Math.round(revenue * (s.commission_pct || 0) / 100);
 
     return {
