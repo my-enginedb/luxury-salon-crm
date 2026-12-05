@@ -272,9 +272,9 @@ export function AppointmentSidePanel({
   ];
 
   return (
-    <div className="fixed top-12 bottom-0 right-0 w-[420px] max-w-full bg-card border-l border-border shadow-2xl z-[500] flex flex-col animate-in slide-in-from-right duration-200">
+    <div className="fixed top-12 bottom-0 right-0 w-full sm:w-[420px] bg-card border-l border-border shadow-2xl z-[500] flex flex-col animate-in slide-in-from-right duration-200">
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-border px-4 py-3">
+      <div className="flex items-center justify-between border-b border-border px-3 sm:px-4 py-3">
         <div className="flex items-center gap-2">
           <span className="font-semibold">Appointment</span>
           <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${statusInfo.color}`}>
@@ -310,7 +310,7 @@ export function AppointmentSidePanel({
       </div>
 
       {/* Tab Content */}
-      <div className="flex-1 overflow-y-auto p-4">
+      <div className="flex-1 overflow-y-auto px-3 py-4 sm:px-4">
         {activeTab === "details" && (
           <DetailsTab
             appt={appt}
@@ -490,8 +490,8 @@ function DetailsTab({
 
       {/* Payment status banner */}
       {appt.status === "completed" && (
-        <div className={`rounded-lg px-4 py-3 ${appt.is_paid ? "bg-green-50 border border-green-200" : "bg-amber-50 border border-amber-200"}`}>
-          <div className="flex items-center justify-between">
+        <div className={`rounded-lg px-3 sm:px-4 py-3 ${appt.is_paid ? "bg-green-50 border border-green-200" : "bg-amber-50 border border-amber-200"}`}>
+          <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               {appt.is_paid ? (
                 <BadgeCheck className="h-4 w-4 text-green-600" />
@@ -816,39 +816,52 @@ function PaymentTab({
         </div>
         <div className="space-y-2">
           {paymentLines.map((line, idx) => (
-            <div key={idx} className="rounded-lg border border-border p-3 space-y-2">
-              <div className="flex items-center gap-2">
-                <select
-                  value={line.method}
-                  onChange={(e) => updatePaymentLine(idx, "method", e.target.value)}
-                  className="h-8 rounded-md border border-input bg-background px-2 text-sm flex-1"
-                >
-                  {METHOD_META.map((m) => (
-                    <option key={m.key} value={m.key}>{m.label}</option>
-                  ))}
-                </select>
-                <div className="relative flex-1">
-                  <span className="absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground text-sm">
-                    ₹
-                  </span>
-                  <Input
-                    type="number"
-                    placeholder="0"
-                    value={line.amount}
-                    onChange={(e) => updatePaymentLine(idx, "amount", e.target.value)}
-                    onFocus={() => { if (!line.amount) fillRemainingAmount(idx); }}
-                    className="h-8 pl-6 text-sm font-semibold"
-                  />
-                </div>
-                {paymentLines.length > 1 && (
-                  <button
-                    type="button"
-                    onClick={() => removePaymentLine(idx)}
-                    className="text-muted-foreground hover:text-red-500 transition-colors"
+            <div key={idx} className="rounded-lg border border-border p-2.5 sm:p-3 space-y-2">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                <div className="flex items-center gap-2">
+                  <select
+                    value={line.method}
+                    onChange={(e) => updatePaymentLine(idx, "method", e.target.value)}
+                    className="h-8 rounded-md border border-input bg-background px-2 text-sm flex-1"
                   >
-                    <XCircle className="h-4 w-4" />
-                  </button>
-                )}
+                    {METHOD_META.map((m) => (
+                      <option key={m.key} value={m.key}>{m.label}</option>
+                    ))}
+                  </select>
+                  {paymentLines.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => removePaymentLine(idx)}
+                      className="text-muted-foreground hover:text-red-500 transition-colors sm:hidden"
+                    >
+                      <XCircle className="h-4 w-4" />
+                    </button>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <div className="relative flex-1">
+                    <span className="absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground text-sm">
+                      ₹
+                    </span>
+                    <Input
+                      type="number"
+                      placeholder="0"
+                      value={line.amount}
+                      onChange={(e) => updatePaymentLine(idx, "amount", e.target.value)}
+                      onFocus={() => { if (!line.amount) fillRemainingAmount(idx); }}
+                      className="h-8 pl-6 text-sm font-semibold"
+                    />
+                  </div>
+                  {paymentLines.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => removePaymentLine(idx)}
+                      className="text-muted-foreground hover:text-red-500 transition-colors hidden sm:block"
+                    >
+                      <XCircle className="h-4 w-4" />
+                    </button>
+                  )}
+                </div>
               </div>
               {(line.method === "card" || line.method === "upi" || line.method === "cheque") && (
                 <Input
@@ -864,7 +877,7 @@ function PaymentTab({
       </div>
 
       {/* Billing summary */}
-      <div className="rounded-lg bg-muted/50 px-4 py-3 space-y-1">
+      <div className="rounded-lg bg-muted/50 px-3 sm:px-4 py-3 space-y-1">
         <div className="flex justify-between text-sm">
           <span className="text-muted-foreground">Invoice Total</span>
           <span className="font-semibold">{formatPaise(totalPrice)}</span>
@@ -970,11 +983,11 @@ function MessagesTab({
         <div key={item.id} className="rounded-lg border border-border p-3">
           {item.type === "message" ? (
             <div>
-              <div className="flex items-center justify-between mb-1">
-                <div className="flex items-center gap-1.5">
-                  <span>{CHANNEL_ICON[item.data.channel] || "📨"}</span>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="shrink-0">{CHANNEL_ICON[item.data.channel] || "📨"}</span>
                   <span className="text-xs font-medium capitalize">{item.data.channel}</span>
-                  <span className={`rounded-full px-1.5 py-0.5 text-[9px] font-medium ${
+                  <span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-medium ${
                     item.data.status === "simulated"
                       ? "bg-amber-50 text-amber-700"
                       : item.data.status === "sent"
@@ -984,7 +997,7 @@ function MessagesTab({
                     {item.data.status}
                   </span>
                 </div>
-                <span className="text-[10px] text-muted-foreground">
+                <span className="text-[10px] text-muted-foreground shrink-0">
                   {new Date(item.date).toLocaleString("en-IN", {
                     hour: "2-digit",
                     minute: "2-digit",
