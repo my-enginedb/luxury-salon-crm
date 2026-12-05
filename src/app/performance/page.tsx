@@ -10,6 +10,9 @@ import {
   XCircle,
   Users,
   Loader2,
+  ChevronDown,
+  ChevronUp,
+  ClipboardList,
 } from "lucide-react";
 import { useBranch } from "@/components/providers/branch-provider";
 import { formatPaise } from "@/lib/types";
@@ -44,11 +47,33 @@ const PERIODS = [
   { key: "all", label: "All Time" },
 ] as const;
 
+interface ServiceLog {
+  id: string;
+  appointment_id: string;
+  service_name: string;
+  price: number;
+  start_time: string | null;
+  end_time: string | null;
+  duration: number | null;
+  line_status: string | null;
+  date: string;
+  client_name: string;
+  appointment_status: string;
+}
+
 export default function PerformancePage() {
   const { selectedBranch: branchId } = useBranch();
   const [period, setPeriod] = useState<string>("30d");
   const [data, setData] = useState<PerfData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [expandedStaff, setExpandedStaff] = useState<string | null>(null);
+  const [staffLogs, setStaffLogs] = useState<Record<string, ServiceLog[]>>({});
+  const [logsLoading, setLogsLoading] = useState(false);
+
+  useEffect(() => {
+    setStaffLogs({});
+    setExpandedStaff(null);
+  }, [period, branchId]);
 
   useEffect(() => {
     setLoading(true);
@@ -245,7 +270,77 @@ export default function PerformancePage() {
                         </span>
                       )}
                     </div>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (expandedStaff === s.id) {
+                          setExpandedStaff(null);
+                          return;
+                        }
+                        setExpandedStaff(s.id);
+                        if (!staffLogs[s.id]) {
+                          setLogsLoading(true);
+                          const res = await fetch(`/api/staff/${s.id}/service-logs?period=${period}`);
+                          if (res.ok) {
+                            const logs = await res.json();
+                            setStaffLogs((prev) => ({ ...prev, [s.id]: logs }));
+                          }
+                          setLogsLoading(false);
+                        }
+                      }}
+                      className="mt-2 flex items-center gap-1 text-xs text-gold-700 hover:text-gold-800 font-medium transition-colors"
+                    >
+                      <ClipboardList className="h-3 w-3" />
+                      Service Logs
+                      {expandedStaff === s.id ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+                    </button>
                   </div>
+
+                  {expandedStaff === s.id && (
+                    <div className="mt-3 ml-12">
+                      {logsLoading && !staffLogs[s.id] ? (
+                        <div className="flex items-center gap-2 py-4 text-xs text-muted-foreground">
+                          <Loader2 className="h-3 w-3 animate-spin" /> Loading logs...
+                        </div>
+                      ) : (staffLogs[s.id] ?? []).length === 0 ? (
+                        <p className="text-xs text-muted-foreground py-2">No service logs for this period.</p>
+                      ) : (
+                        <div className="rounded-lg border border-border overflow-hidden">
+                          <table className="w-full text-xs">
+                            <thead className="bg-muted/40">
+                              <tr>
+                                <th className="text-left px-3 py-2 font-medium text-muted-foreground">Date</th>
+                                <th className="text-left px-3 py-2 font-medium text-muted-foreground">Client</th>
+                                <th className="text-left px-3 py-2 font-medium text-muted-foreground">Service</th>
+                                <th className="text-right px-3 py-2 font-medium text-muted-foreground">Amount</th>
+                                <th className="text-center px-3 py-2 font-medium text-muted-foreground">Status</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-border/40">
+                              {(staffLogs[s.id] ?? []).map((log) => (
+                                <tr key={log.id} className="hover:bg-muted/20">
+                                  <td className="px-3 py-2 whitespace-nowrap">{log.date}</td>
+                                  <td className="px-3 py-2 truncate max-w-[120px]">{log.client_name}</td>
+                                  <td className="px-3 py-2 truncate max-w-[140px]">{log.service_name}</td>
+                                  <td className="px-3 py-2 text-right font-medium">{formatPaise(log.price)}</td>
+                                  <td className="px-3 py-2 text-center">
+                                    <span className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                      log.appointment_status === "completed" ? "bg-green-100 text-green-700" :
+                                      log.appointment_status === "cancelled" ? "bg-gray-100 text-gray-600" :
+                                      log.appointment_status === "no_show" ? "bg-red-100 text-red-700" :
+                                      "bg-amber-100 text-amber-700"
+                                    }`}>
+                                      {(log.appointment_status || "").replace("_", " ")}
+                                    </span>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               );
             })}

@@ -34,9 +34,10 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import type { Appointment, Staff, Firm } from "@/lib/types";
+import type { Appointment, Staff, Firm, Service } from "@/lib/types";
 import { formatPaise } from "@/lib/types";
 import { formatPhone } from "@/lib/format";
+import { Plus, Trash2 } from "lucide-react";
 
 interface Props {
   appointment: Appointment | null;
@@ -48,6 +49,7 @@ interface Props {
   firms?: Firm[];
   onPaymentComplete?: () => void;
   onReschedule?: () => void;
+  onServicesUpdated?: () => void;
 }
 
 type TabId = "details" | "payment" | "messages";
@@ -120,6 +122,7 @@ export function AppointmentSidePanel({
   firms = [],
   onPaymentComplete,
   onReschedule,
+  onServicesUpdated,
 }: Props) {
   const [activeTab, setActiveTab] = useState<TabId>("details");
   const [payMode, setPayMode] = useState(false);
@@ -127,6 +130,10 @@ export function AppointmentSidePanel({
     { method: "cash", amount: "", reference: "" },
   ]);
   const [processing, setProcessing] = useState(false);
+  const [editingServices, setEditingServices] = useState(false);
+  const [availableServices, setAvailableServices] = useState<Service[]>([]);
+  const [editLines, setEditLines] = useState<Array<{ service_id: string; name: string; price: number; staff_id: string; duration: number }>>([]);
+  const [savingServices, setSavingServices] = useState(false);
   const [success, setSuccess] = useState<{ invoice_number: string } | null>(null);
   const [payError, setPayError] = useState<string | null>(null);
   const [lineDiscounts, setLineDiscounts] = useState<
@@ -148,6 +155,50 @@ export function AppointmentSidePanel({
     setMessagesLoading(false);
   }, [appointment]);
 
+  const startEditServices = useCallback(async () => {
+    if (!appointment) return;
+    setEditLines(
+      appointment.services.map((s) => ({
+        service_id: (s as Record<string, unknown>).service_id as string || "",
+        name: s.name,
+        price: s.price,
+        staff_id: s.staff_id || appointment.staff_id,
+        duration: s.duration || appointment.duration,
+      })),
+    );
+    if (availableServices.length === 0) {
+      const res = await fetch("/api/services");
+      if (res.ok) {
+        const data = await res.json();
+        setAvailableServices(Array.isArray(data) ? data : data.services ?? []);
+      }
+    }
+    setEditingServices(true);
+  }, [appointment, availableServices.length]);
+
+  const saveEditedServices = useCallback(async () => {
+    if (!appointment || editLines.length === 0) return;
+    setSavingServices(true);
+    const res = await fetch(`/api/appointments/${appointment.id}/services`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        default_staff_id: appointment.staff_id,
+        services: editLines.map((l) => ({
+          service_id: l.service_id,
+          price: l.price,
+          staff_id: l.staff_id,
+          duration: l.duration,
+        })),
+      }),
+    });
+    setSavingServices(false);
+    if (res.ok) {
+      setEditingServices(false);
+      onServicesUpdated?.();
+    }
+  }, [appointment, editLines, onServicesUpdated]);
+
   useEffect(() => {
     if (open && activeTab === "messages" && appointment) {
       fetchMessages();
@@ -164,6 +215,8 @@ export function AppointmentSidePanel({
       setLineDiscounts([]);
       setMessages([]);
       setEvents([]);
+      setEditingServices(false);
+      setEditLines([]);
     }
   }, [open]);
 
@@ -324,6 +377,14 @@ export function AppointmentSidePanel({
               handleAction("completed");
               setActiveTab("payment");
             }}
+            editingServices={editingServices}
+            editLines={editLines}
+            availableServices={availableServices}
+            savingServices={savingServices}
+            onStartEditServices={startEditServices}
+            onSetEditLines={setEditLines}
+            onSetEditingServices={setEditingServices}
+            onSaveServices={saveEditedServices}
           />
         )}
         {activeTab === "payment" && (
@@ -361,6 +422,8 @@ export function AppointmentSidePanel({
   );
 }
 
+type EditLine = { service_id: string; name: string; price: number; staff_id: string; duration: number };
+
 function DetailsTab({
   appt,
   statusInfo,
@@ -370,6 +433,14 @@ function DetailsTab({
   onAction,
   onReschedule,
   onCompleteAndPay,
+  editingServices,
+  editLines,
+  availableServices,
+  savingServices,
+  onStartEditServices,
+  onSetEditLines,
+  onSetEditingServices,
+  onSaveServices,
 }: {
   appt: Appointment;
   statusInfo: { label: string; color: string };
@@ -379,6 +450,14 @@ function DetailsTab({
   onAction: (status: string) => void;
   onReschedule?: () => void;
   onCompleteAndPay?: () => void;
+  editingServices: boolean;
+  editLines: EditLine[];
+  availableServices: Service[];
+  savingServices: boolean;
+  onStartEditServices: () => void;
+  onSetEditLines: React.Dispatch<React.SetStateAction<EditLine[]>>;
+  onSetEditingServices: (v: boolean) => void;
+  onSaveServices: () => void;
 }) {
   const [rescheduling, setRescheduling] = useState(false);
   const [reschedDate, setReschedDate] = useState(appt.date);
@@ -469,44 +548,131 @@ function DetailsTab({
 
       {/* Services (visit lines) */}
       <div>
-        <h4 className="text-sm font-semibold text-muted-foreground mb-2">Services</h4>
-        <div className="rounded-lg border border-border divide-y divide-border/40">
-          {appt.services.map((s, i) => (
-            <div key={i} className="px-3 py-2.5">
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-medium">{s.name}</span>
-                <span className="text-sm font-semibold text-gold-700">
-                  {formatPaise(s.price)}
-                </span>
-              </div>
-              {(s.staff_name || s.start_time) && (
-                <div className="flex items-center gap-3 mt-1 text-xs text-muted-foreground">
-                  {s.staff_name && s.staff_name !== appt.staff_name && (
-                    <span className="flex items-center gap-1">
-                      <Scissors className="h-3 w-3" />
-                      {s.staff_name}
-                    </span>
-                  )}
-                  {s.start_time && s.end_time && (
-                    <span className="flex items-center gap-1">
-                      <Clock className="h-3 w-3" />
-                      {s.start_time}&ndash;{s.end_time}
-                    </span>
-                  )}
-                  {s.duration && (
-                    <span>{s.duration}m</span>
-                  )}
-                </div>
-              )}
-            </div>
-          ))}
-          {appt.services.length > 1 && (
-            <div className="flex items-center justify-between px-3 py-2 bg-muted/30">
-              <span className="text-sm font-semibold">Total</span>
-              <span className="text-sm font-bold text-gold-700">{formatPaise(totalPrice)}</span>
-            </div>
+        <div className="flex items-center justify-between mb-2">
+          <h4 className="text-sm font-semibold text-muted-foreground">Services</h4>
+          {!editingServices && appt.status !== "completed" && (appt.status as string) !== "invoiced" && appt.status !== "cancelled" && (
+            <button
+              type="button"
+              onClick={onStartEditServices}
+              className="text-muted-foreground hover:text-gold-700 transition-colors"
+              aria-label="Edit services"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+            </button>
           )}
         </div>
+
+        {editingServices ? (
+          <div className="rounded-lg border border-gold-500 ring-1 ring-gold-500/40 divide-y divide-border/40">
+            {editLines.map((line, i) => (
+              <div key={i} className="px-3 py-2.5 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <select
+                    value={line.service_id}
+                    onChange={(e) => {
+                      const svc = availableServices.find((s) => s.id === e.target.value);
+                      if (svc) {
+                        onSetEditLines((prev: EditLine[]) =>
+                          prev.map((l: EditLine, j: number) => j === i ? { ...l, service_id: svc.id, name: svc.name, price: svc.price, duration: svc.duration } : l),
+                        );
+                      }
+                    }}
+                    className="flex-1 rounded-md border border-input bg-background px-2 py-1 text-sm"
+                  >
+                    <option value="">Select service...</option>
+                    {availableServices.map((s) => (
+                      <option key={s.id} value={s.id}>{s.name} ({formatPaise(s.price)})</option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => onSetEditLines((prev: EditLine[]) => prev.filter((_: EditLine, j: number) => j !== i))}
+                    className="text-muted-foreground hover:text-red-600 transition-colors shrink-0"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+                <div className="flex items-center gap-2">
+                  <select
+                    value={line.staff_id}
+                    onChange={(e) => onSetEditLines((prev: EditLine[]) => prev.map((l: EditLine, j: number) => j === i ? { ...l, staff_id: e.target.value } : l))}
+                    className="flex-1 rounded-md border border-input bg-background px-2 py-1 text-xs"
+                  >
+                    {staff.map((s) => (
+                      <option key={s.id} value={s.id}>{s.name}</option>
+                    ))}
+                  </select>
+                  <span className="text-xs text-muted-foreground whitespace-nowrap">{line.duration}m</span>
+                </div>
+              </div>
+            ))}
+            <div className="px-3 py-2 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => onSetEditLines((prev: EditLine[]) => [...prev, { service_id: "", name: "", price: 0, staff_id: appt.staff_id, duration: 30 }])}
+                className="flex items-center gap-1 text-xs text-gold-700 hover:text-gold-800 font-medium"
+              >
+                <Plus className="h-3.5 w-3.5" /> Add Service
+              </button>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => onSetEditingServices(false)}
+                  className="text-xs h-7"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={onSaveServices}
+                  disabled={savingServices || editLines.length === 0 || editLines.some((l: EditLine) => !l.service_id)}
+                  className="text-xs h-7 bg-gold-700 hover:bg-gold-800 text-white"
+                >
+                  {savingServices ? <Loader2 className="h-3 w-3 animate-spin" /> : "Save"}
+                </Button>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="rounded-lg border border-border divide-y divide-border/40">
+            {appt.services.map((s, i) => (
+              <div key={i} className="px-3 py-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-medium">{s.name}</span>
+                  <span className="text-sm font-semibold text-gold-700">
+                    {formatPaise(s.price)}
+                  </span>
+                </div>
+                {(s.staff_name || s.start_time) && (
+                  <div className="flex items-center gap-3 mt-1 text-xs text-muted-foreground">
+                    {s.staff_name && s.staff_name !== appt.staff_name && (
+                      <span className="flex items-center gap-1">
+                        <Scissors className="h-3 w-3" />
+                        {s.staff_name}
+                      </span>
+                    )}
+                    {s.start_time && s.end_time && (
+                      <span className="flex items-center gap-1">
+                        <Clock className="h-3 w-3" />
+                        {s.start_time}&ndash;{s.end_time}
+                      </span>
+                    )}
+                    {s.duration && (
+                      <span>{s.duration}m</span>
+                    )}
+                  </div>
+                )}
+              </div>
+            ))}
+            {appt.services.length > 1 && (
+              <div className="flex items-center justify-between px-3 py-2 bg-muted/30">
+                <span className="text-sm font-semibold">Total</span>
+                <span className="text-sm font-bold text-gold-700">{formatPaise(totalPrice)}</span>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Payment status banner */}

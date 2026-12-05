@@ -81,6 +81,7 @@ export interface Appointment {
   group_id: string | null;
   notes: string | null;
   services: {
+    service_id?: string;
     name: string;
     price: number;
     discount?: number;

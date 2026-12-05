@@ -145,8 +145,25 @@ export default function AppointmentsPage() {
     no_show: "No Show",
   };
 
-  const getStaffAppointments = (staffId: string) =>
-    appointments.filter((a) => a.staff_id === staffId);
+  const getStaffAppointments = (staffId: string) => {
+    const result: Array<Appointment & { _isLinked?: boolean; _linkedServiceNames?: string; _linkedDuration?: number }> = [];
+    for (const a of appointments) {
+      if (a.staff_id === staffId) {
+        result.push(a);
+      } else {
+        const staffSvcs = a.services?.filter((svc) => svc.staff_id === staffId);
+        if (staffSvcs && staffSvcs.length > 0) {
+          result.push({
+            ...a,
+            _isLinked: true,
+            _linkedServiceNames: staffSvcs.map((svc) => svc.name).join(", "),
+            _linkedDuration: staffSvcs.reduce((sum, svc) => sum + (svc.duration || 0), 0) || a.duration,
+          });
+        }
+      }
+    }
+    return result;
+  };
 
   const getSlotPosition = (time: string) => {
     const [h, m] = time.split(":").map(Number);
@@ -549,20 +566,25 @@ export default function AppointmentsPage() {
                   })}
 
                   {getStaffAppointments(s.id).map((appt) => {
+                    const isLinked = !!(appt as unknown as Record<string, unknown>)._isLinked;
+                    const linkedNames = (appt as unknown as Record<string, unknown>)._linkedServiceNames as string | undefined;
+                    const linkedDur = (appt as unknown as Record<string, unknown>)._linkedDuration as number | undefined;
                     const top = getSlotPosition(appt.start_time);
+                    const displayDuration = isLinked && linkedDur ? linkedDur : appt.duration;
                     const height = (appt.duration / 15) * SLOT_H;
-                    const serviceName = appt.services?.[0]?.name || "Service";
+                    const serviceName = isLinked && linkedNames ? linkedNames : (appt.services?.[0]?.name || "Service");
                     const colorKey = appt.status === "completed" && appt.is_paid ? "paid" : appt.status;
                     const colors = STATUS_COLORS[colorKey] ?? STATUS_COLORS.upcoming;
                     const isUnbilled = appt.status === "completed" && !appt.is_paid;
 
                     return (
                       <div
-                        key={appt.id}
+                        key={isLinked ? `${appt.id}-linked` : appt.id}
                         className={cn(
                           "absolute left-0.5 right-0.5 rounded-lg border-l-4 px-1.5 py-1 shadow-sm cursor-pointer transition-all hover:shadow-md hover:scale-[1.01] z-10",
                           colors.bg,
                           colors.border,
+                          isLinked && "border-l-dashed",
                         )}
                         style={{
                           top: `${top}px`,
@@ -576,13 +598,21 @@ export default function AppointmentsPage() {
                             <p className="truncate text-xs font-semibold text-foreground leading-tight">
                               {appt.client_name}
                             </p>
+                            {isLinked && (
+                              <span className="shrink-0 inline-flex items-center justify-center rounded-full bg-gold-700 text-white text-[9px] font-bold w-4 h-4 leading-none">#</span>
+                            )}
                           </div>
                           <p className="truncate text-[11px] text-muted-foreground mt-0.5 leading-tight">
                             {serviceName}
-                            <span className="ml-1 opacity-60">({appt.duration}m)</span>
+                            <span className="ml-1 opacity-60">({displayDuration}m)</span>
                           </p>
-                          {(appt.type === "walk_in" || isUnbilled) && (
+                          {(appt.type === "walk_in" || isUnbilled || isLinked) && (
                             <div className="flex items-center gap-1 mt-0.5">
+                              {isLinked && (
+                                <span className="rounded bg-gold-100 px-1 py-0.5 text-[8px] font-bold text-gold-700 leading-none">
+                                  SHARED
+                                </span>
+                              )}
                               {appt.type === "walk_in" && (
                                 <span className="rounded bg-orange-100 px-1 py-0.5 text-[8px] font-bold text-orange-700 leading-none">
                                   WALK-IN
@@ -646,6 +676,7 @@ export default function AppointmentsPage() {
         firms={firms}
         onPaymentComplete={() => setRefreshKey((k) => k + 1)}
         onReschedule={() => { setSelectedAppt(null); setRefreshKey((k) => k + 1); }}
+        onServicesUpdated={() => setRefreshKey((k) => k + 1)}
       />
 
       <AppointmentListDialog
