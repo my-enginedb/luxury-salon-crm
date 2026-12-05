@@ -12,6 +12,8 @@ import {
 } from "react";
 
 export type ModuleId =
+  | "dashboard"
+  | "client-profile"
   | "clients"
   | "services"
   | "staff"
@@ -46,6 +48,7 @@ export interface WindowState {
   y: number;
   width: number;
   height: number;
+  meta?: Record<string, string>;
 }
 
 interface State {
@@ -55,7 +58,7 @@ interface State {
 }
 
 type Action =
-  | { type: "OPEN"; payload: { id: ModuleId; title: string; icon: string } }
+  | { type: "OPEN"; payload: { id: ModuleId; title: string; icon: string; meta?: Record<string, string> } }
   | { type: "CLOSE"; payload: ModuleId }
   | { type: "FOCUS"; payload: ModuleId }
   | { type: "MINIMIZE"; payload: ModuleId }
@@ -121,6 +124,7 @@ function reducer(state: State, action: Action): State {
             minimized: false,
             maximized: false,
             zIndex: state.nextZ,
+            meta: action.payload.meta,
             ...pos,
           },
         ],
@@ -207,7 +211,8 @@ function reducer(state: State, action: Action): State {
 interface WindowManagerContextValue {
   windows: WindowState[];
   maxWindows: number;
-  openWindow: (id: ModuleId, title: string, icon: string) => void;
+  openWindow: (id: ModuleId, title: string, icon: string, meta?: Record<string, string>) => void;
+  getWindowMeta: (id: ModuleId) => Record<string, string> | undefined;
   closeWindow: (id: ModuleId) => void;
   focusWindow: (id: ModuleId) => void;
   minimizeWindow: (id: ModuleId) => void;
@@ -245,9 +250,13 @@ export function WindowManagerProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const openWindow = useCallback(
-    (id: ModuleId, title: string, icon: string) =>
-      dispatch({ type: "OPEN", payload: { id, title, icon } }),
+    (id: ModuleId, title: string, icon: string, meta?: Record<string, string>) =>
+      dispatch({ type: "OPEN", payload: { id, title, icon, meta } }),
     []
+  );
+  const getWindowMeta = useCallback(
+    (id: ModuleId) => state.windows.find((w) => w.id === id)?.meta,
+    [state.windows],
   );
   const closeWindow = useCallback(
     (id: ModuleId) => dispatch({ type: "CLOSE", payload: id }),
@@ -289,6 +298,7 @@ export function WindowManagerProvider({ children }: { children: ReactNode }) {
       windows: state.windows,
       maxWindows: state.maxWindows,
       openWindow,
+      getWindowMeta,
       closeWindow,
       focusWindow,
       minimizeWindow,
@@ -302,6 +312,7 @@ export function WindowManagerProvider({ children }: { children: ReactNode }) {
       state.windows,
       state.maxWindows,
       openWindow,
+      getWindowMeta,
       closeWindow,
       focusWindow,
       minimizeWindow,

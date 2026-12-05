@@ -1,17 +1,41 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { TrendingUp, Award, BarChart3, Star } from "lucide-react";
+import {
+  TrendingUp,
+  Award,
+  BarChart3,
+  Star,
+  CheckCircle2,
+  XCircle,
+  Users,
+  Loader2,
+} from "lucide-react";
 import { useBranch } from "@/components/providers/branch-provider";
+import { formatPaise } from "@/lib/types";
 
 interface StaffPerf {
+  id: string;
   name: string;
-  appointments: number;
+  role: string;
+  total: number;
+  completed: number;
+  noShows: number;
+  cancelled: number;
   revenue: number;
-  commission_earned: number;
+  commissionEarned: number;
+  commissionPct: number;
 }
 
-const fmt = (paise: number) => `₹${(paise / 100).toLocaleString("en-IN")}`;
+interface PerfData {
+  staff: StaffPerf[];
+  summary: {
+    totalRevenue: number;
+    totalAppointments: number;
+    totalCompleted: number;
+    teamSize: number;
+  };
+}
 
 const PERIODS = [
   { key: "7d", label: "7 Days" },
@@ -21,34 +45,43 @@ const PERIODS = [
 ] as const;
 
 export default function PerformancePage() {
-  const { selectedBranch } = useBranch();
+  const { selectedBranch: branchId } = useBranch();
   const [period, setPeriod] = useState<string>("30d");
-  const [data, setData] = useState<StaffPerf[]>([]);
+  const [data, setData] = useState<PerfData | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     setLoading(true);
-    fetch(`/api/reports?branch=${selectedBranch}&period=${period}`)
+    const params = new URLSearchParams();
+    if (branchId) params.set("branch_id", branchId);
+    params.set("period", period);
+    fetch(`/api/staff-performance?${params}`)
       .then((r) => r.json())
-      .then((d) => setData(d.staff_performance ?? []))
-      .catch(() => setData([]))
+      .then((d) => setData(d as PerfData))
+      .catch(() => setData(null))
       .finally(() => setLoading(false));
-  }, [selectedBranch, period]);
+  }, [branchId, period]);
 
-  const sorted = [...data].sort((a, b) => b.revenue - a.revenue);
-  const totalRevenue = data.reduce((s, d) => s + d.revenue, 0);
-  const totalAppointments = data.reduce((s, d) => s + d.appointments, 0);
+  const staff = data?.staff ?? [];
+  const summary = data?.summary ?? {
+    totalRevenue: 0,
+    totalAppointments: 0,
+    totalCompleted: 0,
+    teamSize: 0,
+  };
+  const withAppts = staff.filter((s) => s.total > 0);
+  const maxRevenue = withAppts.length > 0 ? withAppts[0].revenue : 0;
 
   return (
     <div>
       <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold">Performance</h1>
+        <h1 className="text-2xl font-bold">Staff Performance</h1>
         <div className="flex items-center gap-1 rounded-lg border border-border p-0.5">
           {PERIODS.map((p) => (
             <button
               key={p.key}
               onClick={() => setPeriod(p.key)}
-              className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${
+              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
                 period === p.key
                   ? "bg-gold-500 text-sidebar"
                   : "text-muted-foreground hover:bg-muted"
@@ -60,24 +93,42 @@ export default function PerformancePage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-4 mb-6">
-        {[
-          { label: "Total Revenue", value: fmt(totalRevenue), icon: TrendingUp, color: "text-green-500" },
-          { label: "Total Appointments", value: String(totalAppointments), icon: BarChart3, color: "text-blue-500" },
-          { label: "Team Size", value: String(data.length), icon: Award, color: "text-gold-500" },
-        ].map((c) => (
-          <div key={c.label} className="rounded-xl border border-border bg-card p-4 flex items-center gap-3">
-            <div className={`rounded-lg bg-muted p-2 ${c.color}`}>
-              <c.icon className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="text-xs text-muted-foreground">{c.label}</p>
-              <p className="text-lg font-semibold">{c.value}</p>
-            </div>
-          </div>
-        ))}
+      {/* Summary cards */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
+        <SummaryCard
+          label="Total Revenue"
+          value={formatPaise(summary.totalRevenue)}
+          icon={TrendingUp}
+          color="text-emerald-500"
+        />
+        <SummaryCard
+          label="Appointments"
+          value={String(summary.totalAppointments)}
+          icon={BarChart3}
+          color="text-blue-500"
+          sub={`${summary.totalCompleted} completed`}
+        />
+        <SummaryCard
+          label="Team Size"
+          value={String(summary.teamSize)}
+          icon={Users}
+          color="text-gold-500"
+        />
+        <SummaryCard
+          label="Avg / Staff"
+          value={
+            withAppts.length > 0
+              ? formatPaise(
+                  Math.round(summary.totalRevenue / withAppts.length),
+                )
+              : formatPaise(0)
+          }
+          icon={Award}
+          color="text-purple-500"
+        />
       </div>
 
+      {/* Leaderboard */}
       <div className="rounded-xl border border-border bg-card overflow-hidden">
         <div className="border-b border-border bg-muted/30 px-5 py-3 flex items-center gap-2">
           <Star className="h-4 w-4 text-gold-500" />
@@ -85,60 +136,114 @@ export default function PerformancePage() {
         </div>
 
         {loading ? (
-          <div className="p-5 space-y-3">
-            {Array.from({ length: 5 }).map((_, i) => (
-              <div key={i} className="animate-pulse bg-muted rounded h-16 w-full" />
-            ))}
+          <div className="flex items-center justify-center py-16">
+            <Loader2 className="h-6 w-6 animate-spin text-gold-500" />
           </div>
-        ) : sorted.length === 0 ? (
+        ) : withAppts.length === 0 ? (
           <div className="p-10 text-center text-sm text-muted-foreground">
             No performance data for this period.
           </div>
         ) : (
           <div className="divide-y divide-border/40">
-            {sorted.map((s, idx) => {
-              const avg = s.appointments > 0 ? Math.round(s.revenue / s.appointments) : 0;
+            {withAppts.map((s, idx) => {
+              const avg =
+                s.completed > 0 ? Math.round(s.revenue / s.completed) : 0;
+              const completionRate =
+                s.total > 0 ? Math.round((s.completed / s.total) * 100) : 0;
               const isTop = idx === 0 && s.revenue > 0;
+              const barWidth =
+                maxRevenue > 0
+                  ? Math.max(4, Math.round((s.revenue / maxRevenue) * 100))
+                  : 0;
+
               return (
                 <div
-                  key={s.name}
-                  className={`px-5 py-4 flex items-center gap-4 ${isTop ? "bg-gold-500/5" : "hover:bg-muted/20"}`}
+                  key={s.id}
+                  className={`px-5 py-4 ${isTop ? "bg-gold-500/5" : "hover:bg-muted/20"} transition-colors`}
                 >
-                  <div
-                    className={`flex h-8 w-8 items-center justify-center rounded-full text-sm font-bold ${
-                      isTop
-                        ? "bg-gold-500 text-sidebar"
-                        : "bg-muted text-muted-foreground"
-                    }`}
-                  >
-                    {idx + 1}
+                  <div className="flex items-center gap-4">
+                    <div
+                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold ${
+                        isTop
+                          ? "bg-gold-500 text-sidebar"
+                          : "bg-muted text-muted-foreground"
+                      }`}
+                    >
+                      {idx + 1}
+                    </div>
+
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2">
+                        <p className="font-medium truncate">{s.name}</p>
+                        {isTop && (
+                          <span className="text-[10px] font-semibold bg-gold-500/20 text-gold-700 rounded-full px-2 py-0.5 whitespace-nowrap">
+                            TOP PERFORMER
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-muted-foreground">{s.role}</p>
+                    </div>
+
+                    <div className="hidden sm:grid grid-cols-4 gap-6 text-right">
+                      <div>
+                        <p className="text-xs text-muted-foreground">Appts</p>
+                        <p className="text-sm font-semibold">
+                          {s.completed}
+                          <span className="text-muted-foreground font-normal">
+                            /{s.total}
+                          </span>
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-muted-foreground">Revenue</p>
+                        <p className="text-sm font-semibold">
+                          {formatPaise(s.revenue)}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-muted-foreground">
+                          Commission
+                        </p>
+                        <p className="text-sm font-semibold text-emerald-600">
+                          {formatPaise(s.commissionEarned)}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-muted-foreground">
+                          Avg / Appt
+                        </p>
+                        <p className="text-sm font-semibold">
+                          {formatPaise(avg)}
+                        </p>
+                      </div>
+                    </div>
                   </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="font-medium truncate">
-                      {s.name}
-                      {isTop && (
-                        <span className="ml-2 text-[10px] font-semibold bg-gold-500/20 text-gold-500 rounded-full px-2 py-0.5">
-                          TOP PERFORMER
+
+                  {/* Revenue bar + stats row for mobile, visual on desktop */}
+                  <div className="mt-2 ml-12">
+                    <div className="h-1.5 rounded-full bg-muted overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-gold-500 transition-all duration-500"
+                        style={{ width: `${barWidth}%` }}
+                      />
+                    </div>
+                    <div className="sm:hidden flex items-center gap-4 mt-2 text-xs text-muted-foreground">
+                      <span className="font-medium text-foreground">
+                        {formatPaise(s.revenue)}
+                      </span>
+                      <span>
+                        {s.completed}/{s.total} appts
+                      </span>
+                      <span className="flex items-center gap-0.5">
+                        <CheckCircle2 className="h-3 w-3 text-emerald-500" />
+                        {completionRate}%
+                      </span>
+                      {s.noShows > 0 && (
+                        <span className="flex items-center gap-0.5 text-red-500">
+                          <XCircle className="h-3 w-3" />
+                          {s.noShows}
                         </span>
                       )}
-                    </p>
-                  </div>
-                  <div className="grid grid-cols-4 gap-6 text-right">
-                    <div>
-                      <p className="text-xs text-muted-foreground">Appointments</p>
-                      <p className="text-sm font-semibold">{s.appointments}</p>
-                    </div>
-                    <div>
-                      <p className="text-xs text-muted-foreground">Revenue</p>
-                      <p className="text-sm font-semibold">{fmt(s.revenue)}</p>
-                    </div>
-                    <div>
-                      <p className="text-xs text-muted-foreground">Commission</p>
-                      <p className="text-sm font-semibold text-green-500">{fmt(s.commission_earned)}</p>
-                    </div>
-                    <div>
-                      <p className="text-xs text-muted-foreground">Avg / Appt</p>
-                      <p className="text-sm font-semibold">{fmt(avg)}</p>
                     </div>
                   </div>
                 </div>
@@ -146,6 +251,33 @@ export default function PerformancePage() {
             })}
           </div>
         )}
+      </div>
+    </div>
+  );
+}
+
+function SummaryCard({
+  label,
+  value,
+  icon: Icon,
+  color,
+  sub,
+}: {
+  label: string;
+  value: string;
+  icon: React.ComponentType<{ className?: string }>;
+  color: string;
+  sub?: string;
+}) {
+  return (
+    <div className="rounded-xl border border-border bg-card p-4 flex items-center gap-3">
+      <div className={`rounded-lg bg-muted p-2 ${color}`}>
+        <Icon className="h-5 w-5" />
+      </div>
+      <div>
+        <p className="text-xs text-muted-foreground">{label}</p>
+        <p className="text-lg font-semibold">{value}</p>
+        {sub && <p className="text-[10px] text-muted-foreground">{sub}</p>}
       </div>
     </div>
   );

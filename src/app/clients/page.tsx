@@ -5,6 +5,7 @@ import { Plus, Search, Phone, Calendar as CalendarIcon, User, ChevronLeft, Chevr
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/providers/toast-provider";
+import { useWindowManager } from "@/components/workspace/window-manager-provider";
 import type { Client } from "@/lib/types";
 import { formatPhone } from "@/lib/format";
 
@@ -17,6 +18,7 @@ interface ClientWithVisits extends Client {
 
 export default function ClientsPage() {
   const { toast } = useToast();
+  const { openWindow } = useWindowManager();
   const [clients, setClients] = useState<ClientWithVisits[]>([]);
   const [totalCount, setTotalCount] = useState(0);
   const [page, setPage] = useState(0);
@@ -180,9 +182,13 @@ export default function ClientsPage() {
               </tr>
             ))}
             {!loading && clients.map((c) => (
-              <tr key={c.id} className="group border-b border-border/40 hover:bg-muted/30 transition-colors">
+              <tr
+                key={c.id}
+                className="group border-b border-border/40 hover:bg-muted/30 transition-colors cursor-pointer"
+                onClick={() => openWindow("client-profile", c.name, "client-profile", { clientId: c.id })}
+              >
                 <td className="px-5 py-3">
-                  <div className="flex items-center gap-3 cursor-pointer">
+                  <div className="flex items-center gap-3">
                     <div className="flex h-9 w-9 items-center justify-center rounded-full bg-gold-500/20 text-gold-700">
                       <User className="h-4 w-4" />
                     </div>

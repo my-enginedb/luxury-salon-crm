@@ -217,6 +217,9 @@ export function TopBar() {
           Appointments
         </Link>
 
+        {/* Dashboard */}
+        {navButton("dashboard", "Dashboard", BarChart3)}
+
         {/* Clients — opens popup */}
         {navButton("clients", "Clients", Users)}
 

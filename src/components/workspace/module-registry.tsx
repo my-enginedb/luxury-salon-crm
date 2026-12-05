@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { Suspense, type ComponentType } from "react";
 import type { ModuleId } from "./window-manager-provider";
+import { useWindowManager } from "./window-manager-provider";
 
 const Loader = () => (
   <div className="flex items-center justify-center h-full">
@@ -10,7 +11,10 @@ const Loader = () => (
   </div>
 );
 
+const ClientProfilePage = dynamic(() => import("@/app/client-profile/page"), { loading: Loader });
+
 const modules: Record<string, ComponentType> = {
+  dashboard: dynamic(() => import("@/app/dashboard/page"), { loading: Loader }),
   clients: dynamic(() => import("@/app/clients/page"), { loading: Loader }),
   services: dynamic(() => import("@/app/services/page"), { loading: Loader }),
   staff: dynamic(() => import("@/app/staff/page"), { loading: Loader }),
@@ -36,6 +40,17 @@ const modules: Record<string, ComponentType> = {
 };
 
 export function ModuleContent({ moduleId }: { moduleId: ModuleId }) {
+  const { getWindowMeta } = useWindowManager();
+
+  if (moduleId === "client-profile") {
+    const meta = getWindowMeta("client-profile");
+    return (
+      <Suspense fallback={<Loader />}>
+        <ClientProfilePage clientId={meta?.clientId} />
+      </Suspense>
+    );
+  }
+
   const Mod = modules[moduleId];
 
   if (!Mod) {

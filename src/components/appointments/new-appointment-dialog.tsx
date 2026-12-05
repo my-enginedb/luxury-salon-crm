@@ -10,7 +10,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { X, AlertTriangle, Search, Plus, Clock, FileText, Layers, Palette, ChevronDown, ChevronUp } from "lucide-react";
+import { X, AlertTriangle, Search, Plus, Clock, FileText, Layers, Palette, ChevronDown, ChevronUp, Trash2, Users, Loader2 } from "lucide-react";
 import type { Staff, Service } from "@/lib/types";
 import { formatPaise } from "@/lib/types";
 import { formatPhone } from "@/lib/format";
@@ -87,6 +87,16 @@ interface ColourRecord {
   salon_staff?: { name: string } | null;
 }
 
+interface MultiSlot {
+  key: number;
+  clientName: string;
+  clientPhone: string;
+  clientId: string;
+  serviceIds: string[];
+  staffId: string;
+  startTime: string;
+}
+
 export function NewAppointmentDialog({
   open,
   onOpenChange,
@@ -129,6 +139,9 @@ export function NewAppointmentDialog({
   const [colourLoading, setColourLoading] = useState(false);
   const [showColourForm, setShowColourForm] = useState(false);
   const [colourSaving, setColourSaving] = useState(false);
+  const [multiSlots, setMultiSlots] = useState<MultiSlot[]>([]);
+  const [multiSaving, setMultiSaving] = useState(false);
+  const [multiSlotCounter, setMultiSlotCounter] = useState(0);
   const serviceSearchRef = useRef<HTMLInputElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -476,6 +489,9 @@ export function NewAppointmentDialog({
     setColourLoading(false);
     setShowColourForm(false);
     setColourSaving(false);
+    setMultiSlots([]);
+    setMultiSaving(false);
+    setMultiSlotCounter(0);
   };
 
   const formatTime12 = (t: string) => {
@@ -484,6 +500,89 @@ export function NewAppointmentDialog({
     const ampm = h >= 12 ? "PM" : "AM";
     const h12 = h % 12 || 12;
     return `${h12}:${String(m).padStart(2, "0")} ${ampm}`;
+  };
+
+  const addMultiSlot = () => {
+    const nextKey = multiSlotCounter + 1;
+    setMultiSlotCounter(nextKey);
+    setMultiSlots((prev) => [
+      ...prev,
+      {
+        key: nextKey,
+        clientName: selectedClient?.name || "",
+        clientPhone: selectedClient?.phone || "",
+        clientId: selectedClient?.id || "",
+        serviceIds: [],
+        staffId: prefillStaffId || "",
+        startTime: startTime || "10:00",
+      },
+    ]);
+  };
+
+  const updateMultiSlot = (key: number, patch: Partial<MultiSlot>) => {
+    setMultiSlots((prev) =>
+      prev.map((s) => (s.key === key ? { ...s, ...patch } : s)),
+    );
+  };
+
+  const removeMultiSlot = (key: number) => {
+    setMultiSlots((prev) => prev.filter((s) => s.key !== key));
+  };
+
+  const handleMultiBook = async () => {
+    if (multiSlots.length === 0) return;
+    const invalid = multiSlots.some(
+      (s) => !s.clientId || s.serviceIds.length === 0 || !s.staffId || !s.startTime,
+    );
+    if (invalid) {
+      toast("Fill in all fields for each slot", "error");
+      return;
+    }
+
+    setMultiSaving(true);
+    let booked = 0;
+    try {
+      for (const slot of multiSlots) {
+        const slotServices = slot.serviceIds
+          .map((sid) => services.find((s) => s.id === sid))
+          .filter(Boolean) as Service[];
+        const dur = slotServices.reduce((sum, s) => sum + s.duration, 0);
+        const [h, m] = slot.startTime.split(":").map(Number);
+        const endMin = h * 60 + m + dur;
+        const eTime = `${String(Math.floor(endMin / 60)).padStart(2, "0")}:${String(endMin % 60).padStart(2, "0")}`;
+
+        const res = await fetch("/api/appointments", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            client_id: slot.clientId,
+            staff_id: slot.staffId,
+            branch_id: branchId,
+            date: appointmentDate,
+            start_time: slot.startTime,
+            end_time: eTime,
+            duration: dur,
+            type: "booked",
+            services: slotServices.map((s) => ({
+              id: s.id,
+              price: s.price,
+              staff_id: slot.staffId,
+            })),
+          }),
+        });
+        if (res.ok) booked++;
+      }
+      toast(`${booked} of ${multiSlots.length} appointments booked`, booked === multiSlots.length ? "success" : "error");
+      if (booked > 0) onCreated();
+      if (booked === multiSlots.length) {
+        onOpenChange(false);
+        resetForm();
+      }
+    } catch {
+      toast("Network error booking appointments", "error");
+    } finally {
+      setMultiSaving(false);
+    }
   };
 
   return (
@@ -1024,17 +1123,80 @@ export function NewAppointmentDialog({
           )}
         </div>
         ) : (
-        <div className="px-4 sm:px-6 pb-10 pt-6 flex flex-col items-center justify-center text-center min-h-[300px]">
-          <div className="rounded-full bg-muted p-4 mb-4">
-            <Layers className="h-8 w-8 text-muted-foreground" />
+        <div className="px-4 sm:px-6 pb-5 pt-2 min-h-[300px]">
+          <div className="flex items-center justify-between mb-3">
+            <div>
+              <h3 className="text-sm font-semibold">Group / Family Booking</h3>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Date: {new Date(appointmentDate + "T00:00").toLocaleDateString("en-IN", { weekday: "short", day: "2-digit", month: "short" })}
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-1 text-xs"
+              onClick={addMultiSlot}
+            >
+              <Plus className="h-3 w-3" /> Add Slot
+            </Button>
           </div>
-          <h3 className="text-lg font-semibold mb-1">Multi Appointments</h3>
-          <p className="text-sm text-muted-foreground max-w-xs">
-            Book multiple appointments at once for group visits or family bookings.
-          </p>
-          <span className="mt-4 inline-flex items-center rounded-full bg-gold-500/10 px-3 py-1 text-xs font-medium text-gold-700">
-            Coming Soon
-          </span>
+
+          {multiSlots.length === 0 ? (
+            <div className="flex flex-col items-center justify-center text-center py-12">
+              <div className="rounded-full bg-muted p-4 mb-4">
+                <Users className="h-8 w-8 text-muted-foreground" />
+              </div>
+              <p className="text-sm text-muted-foreground max-w-xs">
+                Add appointment slots for a group visit. Each slot can have a different client, service, and stylist.
+              </p>
+              <Button
+                variant="outline"
+                size="sm"
+                className="mt-4 gap-1"
+                onClick={addMultiSlot}
+              >
+                <Plus className="h-3.5 w-3.5" /> Add First Slot
+              </Button>
+            </div>
+          ) : (
+            <>
+              <div className="space-y-3">
+                {multiSlots.map((slot, idx) => (
+                  <MultiSlotCard
+                    key={slot.key}
+                    slot={slot}
+                    index={idx}
+                    services={services}
+                    staff={staff}
+                    onUpdate={(patch) => updateMultiSlot(slot.key, patch)}
+                    onRemove={() => removeMultiSlot(slot.key)}
+                    branchId={branchId}
+                  />
+                ))}
+              </div>
+              <div className="flex items-center justify-between mt-4 pt-3 border-t border-border/50">
+                <p className="text-xs text-muted-foreground">
+                  {multiSlots.length} slot{multiSlots.length !== 1 ? "s" : ""} &middot;{" "}
+                  {multiSlots.reduce((sum, s) => {
+                    const svcDur = s.serviceIds.reduce((d, sid) => {
+                      const svc = services.find((sv) => sv.id === sid);
+                      return d + (svc?.duration || 0);
+                    }, 0);
+                    return sum + svcDur;
+                  }, 0)} min total
+                </p>
+                <Button
+                  onClick={handleMultiBook}
+                  disabled={multiSaving || multiSlots.length === 0}
+                  className="bg-gold-500 hover:bg-gold-600 text-white gap-1"
+                  size="sm"
+                >
+                  {multiSaving && <Loader2 className="h-3 w-3 animate-spin" />}
+                  {multiSaving ? "Booking..." : `Book All (${multiSlots.length})`}
+                </Button>
+              </div>
+            </>
+          )}
         </div>
         )}
       </DialogContent>
@@ -1221,6 +1383,178 @@ function ColourForm({
           {saving ? "Saving..." : "Save Record"}
         </Button>
       </div>
+    </div>
+  );
+}
+
+function MultiSlotCard({
+  slot,
+  index,
+  services,
+  staff,
+  onUpdate,
+  onRemove,
+  branchId,
+}: {
+  slot: MultiSlot;
+  index: number;
+  services: Service[];
+  staff: Staff[];
+  onUpdate: (patch: Partial<MultiSlot>) => void;
+  onRemove: () => void;
+  branchId: string;
+}) {
+  const [clientSearch, setClientSearch] = useState("");
+  const [clientResults, setClientResults] = useState<ClientInfo[]>([]);
+  const [searching, setSearching] = useState(false);
+
+  useEffect(() => {
+    if (clientSearch.length < 2) { setClientResults([]); return; }
+    let ignore = false;
+    setSearching(true);
+    const timer = setTimeout(() => {
+      fetch(`/api/clients?q=${encodeURIComponent(clientSearch)}`)
+        .then((r) => r.json())
+        .then((data) => { if (!ignore) setClientResults((data.clients ?? []) as ClientInfo[]); })
+        .catch(() => { if (!ignore) setClientResults([]); })
+        .finally(() => { if (!ignore) setSearching(false); });
+    }, 250);
+    return () => { ignore = true; clearTimeout(timer); };
+  }, [clientSearch]);
+
+  const selectedServices = slot.serviceIds
+    .map((sid) => services.find((s) => s.id === sid))
+    .filter(Boolean) as Service[];
+  const totalDur = selectedServices.reduce((sum, s) => sum + s.duration, 0);
+  const totalPrice = selectedServices.reduce((sum, s) => sum + s.price, 0);
+
+  return (
+    <div className="rounded-lg border border-border p-3 space-y-2.5 bg-card">
+      <div className="flex items-center justify-between">
+        <span className="text-xs font-semibold text-muted-foreground">Slot {index + 1}</span>
+        <button type="button" onClick={onRemove} className="text-muted-foreground hover:text-destructive transition-colors">
+          <Trash2 className="h-3.5 w-3.5" />
+        </button>
+      </div>
+
+      {/* Client */}
+      {slot.clientId ? (
+        <div className="flex items-center justify-between bg-muted/40 rounded-md px-2.5 py-1.5">
+          <div className="min-w-0">
+            <span className="text-sm font-medium truncate block">{slot.clientName}</span>
+            <span className="text-xs text-muted-foreground">{slot.clientPhone}</span>
+          </div>
+          <button type="button" onClick={() => { onUpdate({ clientId: "", clientName: "", clientPhone: "" }); setClientSearch(""); }} className="text-muted-foreground hover:text-foreground">
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      ) : (
+        <div className="relative">
+          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
+          <input
+            placeholder="Search client..."
+            value={clientSearch}
+            onChange={(e) => setClientSearch(e.target.value)}
+            className="w-full rounded-md border border-input bg-background pl-8 pr-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-gold-500"
+          />
+          {clientSearch.length >= 2 && (
+            <div className="absolute z-50 mt-1 max-h-36 w-full overflow-y-auto rounded-lg border bg-card shadow-lg">
+              {searching ? (
+                <div className="px-3 py-2 text-xs text-muted-foreground">Searching...</div>
+              ) : clientResults.length > 0 ? (
+                clientResults.map((c) => (
+                  <button
+                    key={c.id}
+                    className="flex w-full items-center justify-between px-3 py-1.5 text-sm hover:bg-accent"
+                    onClick={() => {
+                      onUpdate({ clientId: c.id, clientName: c.name, clientPhone: c.phone });
+                      setClientSearch("");
+                      setClientResults([]);
+                    }}
+                  >
+                    <span className="font-medium">{c.name}</span>
+                    <span className="text-xs text-muted-foreground">{c.phone}</span>
+                  </button>
+                ))
+              ) : (
+                <div className="px-3 py-2 text-xs text-muted-foreground">No clients found</div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Service + Staff + Time row */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+        <div>
+          <select
+            className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-gold-500"
+            value=""
+            onChange={(e) => {
+              if (e.target.value && !slot.serviceIds.includes(e.target.value)) {
+                onUpdate({ serviceIds: [...slot.serviceIds, e.target.value] });
+              }
+            }}
+          >
+            <option value="">+ Add service</option>
+            {services
+              .filter((s) => !slot.serviceIds.includes(s.id))
+              .map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name} ({s.duration}m)
+                </option>
+              ))}
+          </select>
+        </div>
+
+        <div>
+          <select
+            className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-gold-500"
+            value={slot.staffId}
+            onChange={(e) => onUpdate({ staffId: e.target.value })}
+          >
+            <option value="">Select stylist</option>
+            {staff.map((s) => (
+              <option key={s.id} value={s.id}>{s.name}</option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <input
+            type="time"
+            className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-gold-500"
+            value={slot.startTime}
+            onChange={(e) => onUpdate({ startTime: e.target.value })}
+            min="09:00"
+            max="21:00"
+          />
+        </div>
+      </div>
+
+      {/* Selected services chips */}
+      {selectedServices.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {selectedServices.map((svc) => (
+            <span
+              key={svc.id}
+              className="inline-flex items-center gap-1 rounded-full bg-gold-500/10 px-2 py-0.5 text-xs font-medium text-gold-700"
+            >
+              {svc.name}
+              <button
+                type="button"
+                onClick={() => onUpdate({ serviceIds: slot.serviceIds.filter((id) => id !== svc.id) })}
+                className="hover:text-destructive"
+              >
+                <X className="h-2.5 w-2.5" />
+              </button>
+            </span>
+          ))}
+          <span className="text-xs text-muted-foreground self-center ml-1">
+            {totalDur}m &middot; {formatPaise(totalPrice)}
+          </span>
+        </div>
+      )}
     </div>
   );
 }
