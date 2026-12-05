@@ -10,7 +10,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { X, AlertTriangle, Search, Plus } from "lucide-react";
+import { X, AlertTriangle, Search, Plus, Clock, FileText, Layers } from "lucide-react";
 import type { Staff, Service } from "@/lib/types";
 import { formatPaise } from "@/lib/types";
 import { formatPhone } from "@/lib/format";
@@ -99,6 +99,7 @@ export function NewAppointmentDialog({
   const [busySlots, setBusySlots] = useState<BusySlot[]>([]);
   const [staffByCategory, setStaffByCategory] = useState<Record<string, string[]>>({});
   const [note, setNote] = useState("");
+  const [activeTab, setActiveTab] = useState<"details" | "colour" | "billing" | "multi">("details");
   const serviceSearchRef = useRef<HTMLInputElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -413,6 +414,7 @@ export function NewAppointmentDialog({
     setBusySlots([]);
     setStaffByCategory({});
     setNote("");
+    setActiveTab("details");
   };
 
   const formatTime12 = (t: string) => {
@@ -430,6 +432,30 @@ export function NewAppointmentDialog({
           <DialogTitle className="text-lg">{isWalkIn ? "Walk-in Booking" : "Create Appointment"}</DialogTitle>
         </DialogHeader>
 
+        {/* Tabs */}
+        <div className="flex border-b border-border/60 px-6 gap-1">
+          {([
+            { key: "details" as const, label: "Appointment Details", icon: null },
+            { key: "colour" as const, label: "Colour History", icon: Clock },
+            { key: "billing" as const, label: "Billing History", icon: FileText },
+            { key: "multi" as const, label: "Multi Appointments", icon: Layers },
+          ]).map((tab) => (
+            <button
+              key={tab.key}
+              onClick={() => setActiveTab(tab.key)}
+              className={`flex items-center gap-1.5 px-3 py-2 text-sm font-medium border-b-2 transition-colors -mb-[1px] ${
+                activeTab === tab.key
+                  ? "border-gold-500 text-gold-700"
+                  : "border-transparent text-muted-foreground hover:text-foreground hover:border-border"
+              }`}
+            >
+              {tab.icon && <tab.icon className="h-3.5 w-3.5" />}
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        {activeTab === "details" ? (
         <div className="px-6 pb-5 space-y-5">
 
           {/* Client Section */}
@@ -782,6 +808,28 @@ export function NewAppointmentDialog({
             </Button>
           </div>
         </div>
+        ) : (
+        <div className="px-6 pb-10 pt-6 flex flex-col items-center justify-center text-center min-h-[300px]">
+          <div className="rounded-full bg-muted p-4 mb-4">
+            {activeTab === "colour" && <Clock className="h-8 w-8 text-muted-foreground" />}
+            {activeTab === "billing" && <FileText className="h-8 w-8 text-muted-foreground" />}
+            {activeTab === "multi" && <Layers className="h-8 w-8 text-muted-foreground" />}
+          </div>
+          <h3 className="text-lg font-semibold mb-1">
+            {activeTab === "colour" && "Colour History"}
+            {activeTab === "billing" && "Billing History"}
+            {activeTab === "multi" && "Multi Appointments"}
+          </h3>
+          <p className="text-sm text-muted-foreground max-w-xs">
+            {activeTab === "colour" && "Track colour formulas, mixing ratios and application history for each client."}
+            {activeTab === "billing" && "View past invoices, payment history and outstanding balances for this client."}
+            {activeTab === "multi" && "Book multiple appointments at once for group visits or family bookings."}
+          </p>
+          <span className="mt-4 inline-flex items-center rounded-full bg-gold-500/10 px-3 py-1 text-xs font-medium text-gold-700">
+            Coming Soon
+          </span>
+        </div>
+        )}
       </DialogContent>
     </Dialog>
   );

@@ -6,6 +6,7 @@ import "./globals.css";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ToastProvider } from "@/components/providers/toast-provider";
 import { Shell } from "@/components/layout/shell";
+import { SpeedInsights } from "@vercel/speed-insights/next";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -46,6 +47,7 @@ export default function RootLayout({
             </Suspense>
           </ToastProvider>
         </TooltipProvider>
+        <SpeedInsights />
       </body>
     </html>
   );
