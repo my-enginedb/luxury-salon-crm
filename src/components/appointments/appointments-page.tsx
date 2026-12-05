@@ -223,7 +223,7 @@ export default function AppointmentsPage() {
   return (
     <div className="flex flex-col" style={{ height: "calc(100vh - 48px - 24px)" }}>
       {/* Row 1: Branch, Date, spacer, action buttons */}
-      <div className="mb-1 flex items-center gap-2">
+      <div className="mb-1 flex flex-wrap items-center gap-2">
         <select
           value={selectedBranch}
           onChange={(e) => setSelectedBranch(e.target.value)}
@@ -288,8 +288,8 @@ export default function AppointmentsPage() {
       </div>
 
       {/* Row 2: Stats, spacer, View tabs */}
-      <div className="mb-1 flex items-center gap-2">
-        <div className="flex items-center gap-1">
+      <div className="mb-1 flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-1 overflow-x-auto scrollbar-hide">
           <StatBadge icon={<CalendarIcon className="h-3.5 w-3.5 text-gold-700" />} value={stats.total} label="All" onClick={() => setListFilter("all")} />
           <StatBadge icon={<Clock className="h-3.5 w-3.5 text-amber-600" />} value={stats.upcoming} label="Upcoming" onClick={() => setListFilter("upcoming")} />
           <StatBadge icon={<UserCheck className="h-3.5 w-3.5 text-blue-600" />} value={stats.checked_in} label="Checked In" onClick={() => setListFilter("checked_in")} />
@@ -300,7 +300,7 @@ export default function AppointmentsPage() {
 
         <div className="flex-1" />
 
-        <div className="flex gap-0.5 rounded-md bg-muted p-0.5">
+        <div className="flex gap-0.5 rounded-md bg-muted p-0.5 shrink-0">
           {(["Day", "Week", "Staff", "Room"] as const).map((mode) => (
             <button
               key={mode}
